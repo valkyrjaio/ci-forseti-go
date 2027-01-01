@@ -61,7 +61,8 @@ func (r *VectorRunner) RunSteps(steps any, call VectorStepCall, project VectorSt
 		}
 
 		raw = append(raw, value)
-		results = append(results, result)
+		// A later step can change a map or a slice that this one returned.
+		results = append(results, support.GetNeutralValue(result))
 	}
 
 	return results, nil
@@ -103,6 +104,10 @@ func (r *VectorRunner) getStepError(index int, steps []data.VectorStep, err erro
 
 // isFinal reports whether an error is no result of the operation.
 func isFinal(err error) bool {
+	if isNilError(err) {
+		return true
+	}
+
 	_, isFinal := getFinalOutcome(err)
 
 	return isFinal
@@ -164,27 +169,54 @@ func getEarlierResult(argument any, raw []any) (any, error) {
 	return raw[index], nil
 }
 
-// isSameObject reports whether two values are one object. Go cannot compare every
-// value, and a comparison of such a value panics.
+// isSameObject reports whether two values are one object.
 func isSameObject(first any, second any) (bool, error) {
+	if first == nil || reflect.TypeOf(first) != reflect.TypeOf(second) {
+		return first == nil && second == nil, nil
+	}
+
 	firstValue, secondValue := reflect.ValueOf(first), reflect.ValueOf(second)
 
-	switch {
-	case reflect.TypeOf(first) != reflect.TypeOf(second):
-		return false, nil
-	case first == nil:
-		return true, nil
-	case firstValue.Kind() == reflect.Map:
-		return firstValue.Pointer() == secondValue.Pointer(), nil
-	case firstValue.Kind() == reflect.Slice:
-		return firstValue.Pointer() == secondValue.Pointer() && firstValue.Len() == secondValue.Len(), nil
-	case firstValue.Comparable() && secondValue.Comparable():
-		return first == second, nil
+	switch firstValue.Kind() { //nolint:exhaustive // Go compares every other kind by its value.
+	case reflect.Map, reflect.Pointer, reflect.Slice:
+		return isSameReference(firstValue, secondValue)
+	case reflect.Array, reflect.Func, reflect.Struct:
+		return false, newSameError(firstValue, "has no identity. Return a pointer")
 	default:
-		return false, exception.NewVectorDefectError(
-			"The step `same` cannot compare two values of the type `" + firstValue.Type().String() + "`",
-		)
+		return first == second, nil
 	}
+}
+
+// isSameReference reports whether two values of one type refer to one object.
+func isSameReference(first reflect.Value, second reflect.Value) (bool, error) {
+	switch {
+	case first.Pointer() != second.Pointer():
+		return false, nil
+	case !first.IsNil() && hasNoSize(first):
+		return false, newSameError(first, "takes no memory, so two objects can have one address. Add a field or an element")
+	case first.Kind() == reflect.Slice:
+		return first.Len() == second.Len(), nil
+	default:
+		return true, nil
+	}
+}
+
+// hasNoSize reports whether a value refers to an object that takes no memory.
+func hasNoSize(value reflect.Value) bool {
+	switch value.Kind() { //nolint:exhaustive // A map always takes memory.
+	case reflect.Pointer:
+		return value.Type().Elem().Size() == 0
+	case reflect.Slice:
+		return value.Cap() == 0 || value.Type().Elem().Size() == 0
+	default:
+		return false
+	}
+}
+
+func newSameError(value reflect.Value, reason string) error {
+	return exception.NewVectorDefectError(
+		"The step `same` cannot compare two values of the type `" + value.Type().String() + "`, which " + reason,
+	)
 }
 
 // getSteps returns the steps of an input. A step that names no object gets the

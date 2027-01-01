@@ -186,6 +186,8 @@ outcome := runner.Check(vectorCase, func(input any) (any, error) {
   none.
 - The last argument turns a raw result into plain values, such as an object into
   its name. `RunSteps` runs the step `same` itself, and compares the raw results.
+  Return a pointer to an object, and give its type at least one field, because Go
+  can give two objects of an empty type one address.
 - An error of an earlier step never satisfies a case that expects an error.
 - `RunNestedSteps` runs the steps that a call receives, such as the steps of a
   factory. `step.On` is empty there where the step names no object.

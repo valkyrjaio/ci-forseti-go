@@ -155,7 +155,8 @@ func getOutcomeOfResult(vectorCase vectordata.VectorCase, result any) data.Outco
 // getOutcomeOfPanic never lets a panic satisfy a case, because an operation that
 // must fail returns an error.
 func (r *VectorRunner) getOutcomeOfPanic(raised *vectorPanic) data.Outcome {
-	if err, isError := raised.value.(error); isError {
+	err, isError := raised.value.(error)
+	if isError && !isNilError(err) {
 		outcome, isFinal := getFinalOutcome(err)
 		if isFinal {
 			return outcome
@@ -184,6 +185,10 @@ func (r *VectorRunner) isRaisedByTests(frames []runtime.Frame) bool {
 }
 
 func (r *VectorRunner) getOutcomeOfError(vectorCase vectordata.VectorCase, err error) data.Outcome {
+	if isNilError(err) {
+		return newDefect("the returned error holds a nil `" + support.GetErrorName(err) + "`")
+	}
+
 	outcome, isFinal := getFinalOutcome(err)
 
 	switch {
@@ -236,14 +241,17 @@ func (r *VectorRunner) getOutermostName(err error) string {
 	return support.GetErrorName(err)
 }
 
+// isNilError reports whether an error holds a nil pointer. Such an error is not
+// nil, so it would satisfy a case that fails, and a call of its method can panic.
+func isNilError(err error) bool {
+	value := reflect.ValueOf(err)
+
+	return value.Kind() == reflect.Pointer && value.IsNil()
+}
+
 // getFinalOutcome returns the outcome of an error that is no result of the
 // operation, and reports whether the error is one.
 func getFinalOutcome(err error) (data.Outcome, bool) {
-	// A nil pointer in an error is not nil, so it would satisfy a case that fails.
-	if value := reflect.ValueOf(err); value.Kind() == reflect.Pointer && value.IsNil() {
-		return newDefect("the returned error holds a nil `" + support.GetErrorName(err) + "`"), true
-	}
-
 	if defect, isDefect := errors.AsType[*exception.VectorDefectError](err); isDefect {
 		return newDefect(defect.Error()), true
 	}

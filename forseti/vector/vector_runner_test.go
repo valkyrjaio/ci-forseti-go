@@ -127,6 +127,7 @@ func TestEachRaiseOfAPanicCounts(t *testing.T) {
 		"a panic of the source, repeated":   {sampleSource, func() { source.RaiseAgainFixture(source.PanicFixture) }, failure + "the source failed"},
 		"a new panic of the test after one": {sampleSource, func() { source.CleanUpFixture(func() { panic("a") }) }, defect + "a"},
 		"a call of the source in the test":  {sampleSource, func() { source.NewPanicFixture()() }, failure + "the source failed"},
+		"a nil error of the source":         {sampleSource, source.PanicNilFixture, failure + "<nil>"},
 		"a call of a fixture in the test":   {"..", func() { fixtures.NewPanicFixture()() }, defect + "the fixture failed"},
 	}
 

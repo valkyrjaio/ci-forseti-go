@@ -127,18 +127,20 @@ func TestSameComparesTwoObjects(t *testing.T) {
 		second   any
 		expected bool
 	}{
-		"one pointer":                  {object, object, true},
-		"two pointers":                 {object, &fixtures.ObjectFixture{Value: 1}, false},
-		"one map":                      {values, values, true},
-		"two maps":                     {values, map[string]int{"a": 1}, false},
-		"one slice":                    {list, list, true},
-		"two slices":                   {list, []int{1, 2}, false},
-		"two slices of one array":      {list, list[:1], false},
-		"two equal values":             {"a", "a", true},
-		"two types":                    {1, "a", false},
-		"null and null":                {nil, nil, true},
-		"null and another value":       {nil, object, false},
-		"two structs with equal parts": {fixtures.ObjectFixture{Value: 1}, fixtures.ObjectFixture{Value: 1}, true},
+		"one pointer":                {object, object, true},
+		"two pointers":               {object, &fixtures.ObjectFixture{Value: 1}, false},
+		"one map":                    {values, values, true},
+		"two maps":                   {values, map[string]int{"a": 1}, false},
+		"one slice":                  {list, list, true},
+		"two slices":                 {list, []int{1, 2}, false},
+		"two slices of one array":    {list, list[:1], false},
+		"two equal values":           {"a", "a", true},
+		"two types":                  {1, "a", false},
+		"null and null":              {nil, nil, true},
+		"null and another value":     {nil, object, false},
+		"an empty slice of a list":   {list[:0], list[:0], true},
+		"two nil pointers of a type": {(*struct{})(nil), (*struct{})(nil), true},
+		"two nil slices":             {[]int(nil), []int(nil), true},
 	}
 
 	for name, test := range tests {
@@ -172,14 +174,83 @@ func runSame(t *testing.T, first any, second any) ([]any, error) {
 	}, nil)
 }
 
-func TestSameReportsValuesThatGoCannotCompare(t *testing.T) {
+func TestSameReportsValuesThatItCannotTellApart(t *testing.T) {
 	t.Parallel()
 
-	first := fixtures.ObjectFixture{Value: []int{1}}
+	const (
+		noIdentity = ", which has no identity. Return a pointer"
+		noSize     = ", which takes no memory, so two objects can have one address. Add a field or an element"
+	)
 
-	_, err := runSame(t, first, first)
+	tests := map[string]struct {
+		value   any
+		message string
+	}{
+		"a struct":                    {fixtures.ObjectFixture{Value: 1}, "`fixtures.ObjectFixture`" + noIdentity},
+		"an array":                    {[1]int{1}, "`[1]int`" + noIdentity},
+		"a function":                  {returnNothing, "`func(data.VectorStep) (interface {}, error)`" + noIdentity},
+		"a pointer to an empty type":  {&struct{}{}, "`*struct {}`" + noSize},
+		"a slice with no capacity":    {[]int{}, "`[]int`" + noSize},
+		"a slice of an empty type":    {make([]struct{}, 1), "`[]struct {}`" + noSize},
+		"a pointer to an empty array": {&[0]int{}, "`*[0]int`" + noSize},
+	}
 
-	fixtures.AssertErrorFixture(t, err, "The step `same` cannot compare two values of the type `fixtures.ObjectFixture`")
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := runSame(t, test.value, test.value)
+
+			fixtures.AssertErrorFixture(t, err, "The step `same` cannot compare two values of the type "+test.message)
+		})
+	}
+}
+
+func TestALaterStepDoesNotChangeAnEarlierResult(t *testing.T) {
+	t.Parallel()
+
+	values := map[string]any{}
+
+	results, err := newSampleRunner(t, nil).RunSteps([]any{newStep("a"), newStep("b")}, func(step data.VectorStep) (any, error) {
+		values[step.Call] = true
+
+		return values, nil
+	}, nil)
+	expected := []any{map[string]any{"a": true}, map[string]any{"a": true, "b": true}}
+
+	if err != nil || !reflect.DeepEqual(results, expected) {
+		t.Errorf("expected %v, and got %v and %v", expected, results, err)
+	}
+}
+
+func TestTheProjectionDoesNotRunForSame(t *testing.T) {
+	t.Parallel()
+
+	steps := []any{newStep("a"), newStep("same", newNumber(0), newNumber(0))}
+
+	results, err := newSampleRunner(t, nil).RunSteps(steps, returnNothing, func(step data.VectorStep, _ any) (any, error) {
+		return step.Call, nil
+	})
+	if err != nil || !reflect.DeepEqual(results, []any{"a", true}) {
+		t.Errorf("expected a and true, and got %v and %v", results, err)
+	}
+}
+
+func TestSameReadsACaughtErrorAsNull(t *testing.T) {
+	t.Parallel()
+
+	steps := []any{newStepWith("catches", true), newStep("b"), newStep("same", newNumber(0), newNumber(1))}
+
+	results, err := newSampleRunner(t, nil).RunSteps(steps, func(step data.VectorStep) (any, error) {
+		if step.Catches {
+			return "a", fixtures.NilPartErrorFixture{}
+		}
+
+		return returnNothing(step)
+	}, nil)
+	if err != nil || !reflect.DeepEqual(results, []any{"NilPartException", nil, true}) {
+		t.Errorf("expected the name, null and true, and got %v and %v", results, err)
+	}
 }
 
 func TestSameNamesTwoEarlierSteps(t *testing.T) {
@@ -227,8 +298,12 @@ func TestACaughtStepDoesNotCatchANilError(t *testing.T) {
 
 	step := newStepWith("catches", true)
 	runner := newSampleRunner(t, nil)
-	call := func(data.VectorStep) (any, error) {
-		return nil, typedNil
+	call := func(step data.VectorStep) (any, error) {
+		if step.Catches {
+			return nil, typedNil
+		}
+
+		return returnNothing(step)
 	}
 
 	_, err := runner.RunSteps([]any{step, newStep("b")}, call, nil)
