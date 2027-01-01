@@ -94,9 +94,8 @@ func assertHarnessOutcome(t *testing.T, harnessCase fixtures.HarnessVectorFixtur
 
 	texts, _ := harnessCase.Expect["messageContains"].([]any)
 
-	// The vectors name no text only for a pass and for a defect.
-	if len(texts) == 0 && outcome.Status != data.OutcomeStatusDefect && outcome.Message != "" {
-		t.Errorf("expected no message, and got %q", outcome.Message)
+	if isPass := outcome.Status == data.OutcomeStatusPass; isPass != (outcome.Message == "") {
+		t.Errorf("expected a message only for an outcome that is no pass, and got %s: %q", outcome.Status, outcome.Message)
 	}
 
 	for _, text := range texts {
