@@ -24,6 +24,10 @@ import (
 // continuousIntegrationVariable is not empty where the checks run in CI.
 const continuousIntegrationVariable = "CI"
 
+// operationPositions holds the position of the operation in a call of the loader
+// and of the reporter, by the name of the function.
+var operationPositions = map[string]int{"GetCases": 0, "RunVectors": 1}
+
 type VectorParity struct {
 	checkout    *checkout.Checkout
 	manifest    *manifest.Manifest
@@ -81,6 +85,30 @@ func (p *VectorParity) Consumers(component string, consumed []string) data.Outco
 	}
 
 	return getOutcome(outcome, cmp.Or(manifestErr, checkoutErr))
+}
+
+// GetConsumedOperations returns the operations that the test files of a directory
+// take from the loader or the reporter, in order.
+func (p *VectorParity) GetConsumedOperations(directory string) ([]string, error) {
+	files, err := support.GetTestFiles(directory)
+	if err != nil {
+		return nil, err
+	}
+
+	operations := []string{}
+
+	for _, file := range files {
+		arguments, err := support.GetLiteralArguments(file, operationPositions)
+		if err != nil {
+			return nil, err
+		}
+
+		operations = append(operations, arguments...)
+	}
+
+	slices.Sort(operations)
+
+	return slices.Compact(operations), nil
 }
 
 // comparePinnedRevision returns the outcome of the check.

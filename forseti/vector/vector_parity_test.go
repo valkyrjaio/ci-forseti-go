@@ -11,6 +11,7 @@ package vector_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -275,4 +276,68 @@ func TestAGapWithEveryConsumerNamesOnlyTheComponent(t *testing.T) {
 	if outcome != expected {
 		t.Errorf("expected %v, and got %v", expected, outcome)
 	}
+}
+
+// newParity creates the checks of the valid checkout.
+func newParity(t *testing.T) *vector.VectorParity {
+	t.Helper()
+
+	return vector.NewVectorParity(
+		checkout.NewCheckout(fixtures.GetHarnessPath(t, "checkouts/valid"), nil),
+		manifest.NewManifest(fixtures.GetHarnessPath(t, "manifests/declared.json")),
+		nil,
+	)
+}
+
+func TestConsumedOperationsAreInOrderAndAppearOnce(t *testing.T) {
+	t.Parallel()
+
+	const first = `package a_test
+
+func TestA(t *testing.T) {
+	fixtures.RunVectors(t, "mail.send-all", nil)
+	fixtures.RunVectors(t, "mail.log", nil)
+}
+`
+
+	const second = `package fixtures
+
+func Load() { loader.GetCases("mail.send", ""); loader.GetCases("mail.log", "") }
+`
+
+	directory := t.TempDir()
+	fixtures.WriteFileFixture(t, directory, "a_test.go", first)
+	fixtures.WriteFileFixture(t, directory, "mail/fixtures/mail_fixture.go", second)
+
+	actual, err := newParity(t).GetConsumedOperations(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if expected := []string{"mail.log", "mail.send", "mail.send-all"}; !slices.Equal(expected, actual) {
+		t.Errorf("expected %q, and got %q", expected, actual)
+	}
+}
+
+func TestConsumedOperationsReportWhatCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+	absent := filepath.Join(directory, "absent")
+
+	_, err := newParity(t).GetConsumedOperations(absent)
+
+	fixtures.AssertErrorFixture(t, err, "Cannot read `"+absent+"`: it is not a readable directory")
+
+	link := filepath.Join(directory, "a_test.go")
+
+	// No user can read a link to a file that does not exist.
+	err = os.Symlink(absent, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = newParity(t).GetConsumedOperations(directory)
+
+	fixtures.AssertErrorFixture(t, err, "Cannot read `"+link+"`: no such file or directory")
 }
