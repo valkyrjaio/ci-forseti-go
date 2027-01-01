@@ -29,6 +29,7 @@ type CodeTrees struct {
 
 // NewCodeTrees creates the trees of a repository from the directory that holds the
 // code under test. A relative directory starts at the file that calls this.
+// With -trimpath, only a relative one agrees with the frames.
 func NewCodeTrees(source string) *CodeTrees {
 	// The compiler writes the files of both calls in one form, also with -trimpath,
 	// so a frame needs no conversion.

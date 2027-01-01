@@ -117,7 +117,7 @@ func TestAPanicWithAnErrorOfForsetiKeepsItsMeaning(t *testing.T) {
 	}
 }
 
-func TestTheFirstRaiseOfAPanicDecides(t *testing.T) {
+func TestEachRaiseOfAPanicCounts(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -131,12 +131,13 @@ func TestTheFirstRaiseOfAPanicDecides(t *testing.T) {
 		expected string
 	}{
 		// The source tree is all of this module here, so the fixtures are in it.
-		"a closure of a fixture":           {"..", fixtures.NewPanicFixture(), defect + "the fixture failed"},
-		"a closure of the source":          {sampleSource, source.NewPanicFixture(), failure + "the source failed"},
-		"a panic that the source repeats":  {sampleSource, func() { source.RaiseAgainFixture(func() { panic("a") }) }, defect + "a"},
-		"a panic of the source, repeated":  {sampleSource, func() { source.RaiseAgainFixture(source.PanicFixture) }, failure + "the source failed"},
-		"a call of the source in the test": {sampleSource, func() { source.NewPanicFixture()() }, failure + "the source failed"},
-		"a call of a fixture in the test":  {"..", func() { fixtures.NewPanicFixture()() }, defect + "the fixture failed"},
+		"a closure of a fixture":            {"..", fixtures.NewPanicFixture(), defect + "the fixture failed"},
+		"a closure of the source":           {sampleSource, source.NewPanicFixture(), failure + "the source failed"},
+		"a panic that the source repeats":   {sampleSource, func() { source.RaiseAgainFixture(func() { panic("a") }) }, defect + "a"},
+		"a panic of the source, repeated":   {sampleSource, func() { source.RaiseAgainFixture(source.PanicFixture) }, failure + "the source failed"},
+		"a new panic of the test after one": {sampleSource, func() { source.CleanUpFixture(func() { panic("a") }) }, defect + "a"},
+		"a call of the source in the test":  {sampleSource, func() { source.NewPanicFixture()() }, failure + "the source failed"},
+		"a call of a fixture in the test":   {"..", func() { fixtures.NewPanicFixture()() }, defect + "the fixture failed"},
 	}
 
 	for name, test := range tests {
@@ -160,15 +161,27 @@ func TestTheFirstRaiseOfAPanicDecides(t *testing.T) {
 func TestAnErrorWithANilPartIsNoPanicOfTheRunner(t *testing.T) {
 	t.Parallel()
 
-	var typedNil *doubleError
+	var typedNil *source.SampleFirstError
 
-	// The type declares Error in a test file, so its panic is a defect of the test.
-	if actual := checkError(typedNil, nil); actual.Status != data.OutcomeStatusDefect {
-		t.Errorf("expected a defect, and got %v", actual)
+	expected := "The test itself failed, not the operation: the returned error holds a nil `SampleFirstError`"
+	vectorCase := vectordata.VectorCase{Fails: true, Declared: true}
+
+	actual := vector.NewVectorRunner(vector.NewCodeTrees(sampleSource), nil).Check(vectorCase, func(any) (any, error) {
+		return nil, typedNil
+	})
+	if actual.Message != expected {
+		t.Errorf("expected %q, and got %q", expected, actual.Message)
+	}
+
+	// The nil is inside the error here, so only its method panics.
+	failure := "The operation panicked: runtime error: invalid memory address or nil pointer dereference"
+
+	if actual := checkError(source.SampleNilError{}, nil); actual.Message != failure {
+		t.Errorf("expected %q, and got %q", failure, actual.Message)
 	}
 
 	name := "other"
-	expected := "Expected `other`, and the operation threw `nilPartException`: a nil part"
+	expected = "Expected `other`, and the operation threw `nilPartException`: a nil part"
 
 	if actual := checkError(nilPartError{}, &name); actual.Message != expected {
 		t.Errorf("expected %q, and got %q", expected, actual.Message)

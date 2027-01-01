@@ -11,6 +11,7 @@ package vector
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/outcome/data"
@@ -35,7 +36,7 @@ type VectorRunner struct {
 type vectorPanic struct {
 	value any
 
-	// frames holds the frames from the first raise outward, the innermost first.
+	// frames holds the frames of the function that recovered it, the innermost first.
 	frames []runtime.Frame
 }
 
@@ -85,7 +86,7 @@ func (r *VectorRunner) Check(vectorCase vectordata.VectorCase, consumer VectorCo
 func (r *VectorRunner) getOutcome(vectorCase vectordata.VectorCase, consumer VectorConsumer) data.Outcome {
 	outcome, raised := catchPanic(func() data.Outcome {
 		result, err := consumer(vectorCase.Input)
-		// A method of the error can panic too, such as one of a typed nil.
+		// A method of the error can panic too, so the comparison runs here.
 		if err != nil {
 			return r.getOutcomeOfError(vectorCase, err)
 		}
@@ -111,8 +112,8 @@ func catchPanic(run func() data.Outcome) (outcome data.Outcome, raised *vectorPa
 	return run(), nil
 }
 
-// getFrames returns the frames of the running panic, from its first raise outward.
-// They are still there while a deferred function recovers it.
+// getFrames returns the frames of the running function. Those of a panic are still
+// there while a deferred function recovers it.
 func getFrames() []runtime.Frame {
 	counters := make([]uintptr, maximumFrames)
 	iterator := runtime.CallersFrames(counters[:runtime.Callers(1, counters)])
@@ -121,11 +122,6 @@ func getFrames() []runtime.Frame {
 	for {
 		frame, hasMore := iterator.Next()
 		frames = append(frames, frame)
-
-		// Code that raises a panic again adds its own frames inside the first raise.
-		if frame.Function == "runtime.gopanic" {
-			frames = frames[:0]
-		}
 
 		if !hasMore {
 			return frames
@@ -168,14 +164,31 @@ func (r *VectorRunner) getOutcomeOfPanic(raised *vectorPanic) data.Outcome {
 
 	reason := fmt.Sprint(raised.value)
 
-	if r.trees.IsRaisedByTests(raised.frames) {
+	if r.isRaisedByTests(raised.frames) {
 		return newDefect(reason)
 	}
 
 	return newFailure("The operation panicked: " + reason)
 }
 
+// isRaisedByTests reports whether the tests raised one of the panics on a stack. A
+// deferred function can raise a panic again, or raise a new one.
+func (r *VectorRunner) isRaisedByTests(frames []runtime.Frame) bool {
+	for index, frame := range frames {
+		if frame.Function == "runtime.gopanic" && r.trees.IsRaisedByTests(frames[index:]) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (r *VectorRunner) getOutcomeOfError(vectorCase vectordata.VectorCase, err error) data.Outcome {
+	// A nil pointer in an error is not nil, so it would satisfy a case that fails.
+	if value := reflect.ValueOf(err); value.Kind() == reflect.Pointer && value.IsNil() {
+		return newDefect("the returned error holds a nil `" + support.GetErrorName(err) + "`")
+	}
+
 	outcome, isFinal := getFinalOutcome(err)
 
 	switch {

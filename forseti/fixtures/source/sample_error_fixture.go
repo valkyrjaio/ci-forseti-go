@@ -36,6 +36,16 @@ type SampleSecondError struct {
 	SampleParentError
 }
 
+// SampleNilError is an error whose method panics.
+type SampleNilError struct {
+	Cause error
+}
+
+// Error returns the message of a cause that is nil.
+func (e SampleNilError) Error() string {
+	return e.Cause.Error()
+}
+
 // PanicFixture raises the native error of the source tree.
 func PanicFixture() {
 	panic("the source failed")
@@ -55,4 +65,11 @@ func RaiseAgainFixture(run func()) {
 	}()
 
 	run()
+}
+
+// CleanUpFixture panics, and calls a function while that panic runs.
+func CleanUpFixture(cleanUp func()) {
+	defer cleanUp()
+
+	PanicFixture()
 }
