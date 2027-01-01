@@ -16,11 +16,8 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
 
-// GetNeutralValue returns a Go value as the types that a JSON file decodes to.
-// A named type gives its value, such as the text of a named string. A pointer
-// gives the value that it points to, and a nil pointer gives null. A nil slice is
-// an empty list, and a nil map is an empty map. Any other value, such as a struct,
-// stays as it is.
+// GetNeutralValue returns a Go value as the types that a JSON file decodes to. It
+// returns a value that has no such type unchanged.
 func GetNeutralValue(value any) any {
 	switch typed := value.(type) {
 	case nil, json.Number:
@@ -34,6 +31,7 @@ func GetNeutralValue(value any) any {
 	switch reflected.Kind() { //nolint:exhaustive // Every other kind is no neutral data.
 	case reflect.Bool:
 		return reflected.Bool()
+	// Go code treats a nil slice as an empty one, and a nil map too.
 	case reflect.Slice, reflect.Array:
 		return getNeutralList(reflected)
 	case reflect.Map:

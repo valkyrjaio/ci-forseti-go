@@ -14,15 +14,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
-
-type namedTextFixture string
-
-type objectFixture struct {
-	Value int
-}
 
 //nolint:goconst // A table shows each value in its place.
 func TestGetNeutralValue(t *testing.T) {
@@ -31,8 +26,8 @@ func TestGetNeutralValue(t *testing.T) {
 	text := "a"
 	list := []int{1}
 	textPointer := &text
-	object := &objectFixture{Value: 1}
-	objectKeys := map[objectFixture]int{{Value: 1}: 1}
+	object := &fixtures.ObjectFixture{Value: 1}
+	objectKeys := map[fixtures.ObjectFixture]int{{Value: 1}: 1}
 
 	tests := map[string]struct {
 		value    any
@@ -42,7 +37,7 @@ func TestGetNeutralValue(t *testing.T) {
 		"a number of a vector":        {json.Number("1.0"), json.Number("1.0")},
 		"a boolean":                   {true, true},
 		"a string":                    {"a", "a"},
-		"a named string":              {namedTextFixture("a"), "a"},
+		"a named string":              {fixtures.NamedTextFixture("a"), "a"},
 		"an int":                      {-1, json.Number("-1")},
 		"a uint8":                     {uint8(7), json.Number("7")},
 		"the largest uint64":          {uint64(math.MaxUint64), json.Number("18446744073709551615")},
@@ -56,16 +51,16 @@ func TestGetNeutralValue(t *testing.T) {
 		"a slice of slices":           {[]any{[]int{1}, nil}, []any{[]any{json.Number("1")}, nil}},
 		"a map":                       {map[string]int{"a": 1}, map[string]any{"a": json.Number("1")}},
 		"a nil map":                   {map[string]int(nil), map[string]any{}},
-		"a map with named keys":       {map[namedTextFixture]any{"a": nil}, map[string]any{"a": nil}},
+		"a map with named keys":       {map[fixtures.NamedTextFixture]any{"a": nil}, map[string]any{"a": nil}},
 		"a map with integer keys":     {map[int]string{7: "a"}, map[string]any{"7": "a"}},
 		"a map with keys of any type": {map[any]any{"a": 1, 2: "b"}, map[string]any{"a": json.Number("1"), "2": "b"}},
 		"a pointer":                   {textPointer, "a"},
 		"a pointer to a pointer":      {&textPointer, "a"},
 		"a pointer to a slice":        {&list, []any{json.Number("1")}},
 		"a nil pointer":               {(*string)(nil), nil},
-		"a nil pointer to a struct":   {(*objectFixture)(nil), nil},
-		"a struct":                    {objectFixture{Value: 1}, objectFixture{Value: 1}},
-		"a struct in a slice":         {[]objectFixture{{Value: 1}}, []any{objectFixture{Value: 1}}},
+		"a nil pointer to a struct":   {(*fixtures.ObjectFixture)(nil), nil},
+		"a struct":                    {fixtures.ObjectFixture{Value: 1}, fixtures.ObjectFixture{Value: 1}},
+		"a struct in a slice":         {[]fixtures.ObjectFixture{{Value: 1}}, []any{fixtures.ObjectFixture{Value: 1}}},
 		"a pointer to a struct":       {object, object},
 		"a map with unsigned keys":    {map[uint8]string{7: "a"}, map[string]any{"7": "a"}},
 		"a map with decimal keys":     {map[float64]int{1.5: 1}, map[float64]int{1.5: 1}},

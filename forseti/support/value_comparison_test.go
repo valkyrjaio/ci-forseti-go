@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
@@ -88,7 +89,7 @@ func TestIsEqualValueTellsOtherValuesApart(t *testing.T) {
 	}{
 		"null and false":                   {`null`, false},
 		"null and an empty list":           {`null`, []string{}},
-		"null and an object":               {`null`, objectFixture{Value: 1}},
+		"null and an object":               {`null`, fixtures.ObjectFixture{Value: 1}},
 		"an empty list and null":           {`[]`, nil},
 		"an empty map and null":            {`{}`, nil},
 		"an empty text and null":           {`""`, nil},
@@ -99,7 +100,7 @@ func TestIsEqualValueTellsOtherValuesApart(t *testing.T) {
 		"an integer and a decimal":         {`1`, 1.5},
 		"two decimals":                     {`0.08`, 0.09},
 		"two large integers":               {`9007199254740993`, 9007199254740992},
-		"a fraction of a large number":     {`9223372036854775808`, json.Number("9223372036854775807.5")},
+		"a fraction of a large number":     {`18446744073709551616`, json.Number("18446744073709551615.5")},
 		"a number too large to read":       {`1e99999999999`, 1},
 		"a number and one too large":       {`1`, json.Number("1e99999999999")},
 		"the order of a list":              {`[1, 2]`, []int{2, 1}},
@@ -108,7 +109,7 @@ func TestIsEqualValueTellsOtherValuesApart(t *testing.T) {
 		"another key":                      {`{"a": null}`, map[string]any{"b": nil}},
 		"another value of a key":           {`{"a": 1}`, map[string]int{"a": 2}},
 		"a list and a map":                 {`[1]`, map[string]int{"0": 1}},
-		"a map and an object":              {`{"Value": 1}`, objectFixture{Value: 1}},
+		"a map and an object":              {`{"Value": 1}`, fixtures.ObjectFixture{Value: 1}},
 		"an empty map and an object":       {`{}`, struct{}{}},
 		"null and a marked list":           {`null`, markList()},
 		"a map and a marked list":          {`{"a": 1}`, markList(1)},
