@@ -6,7 +6,7 @@
  * Released under the MIT License. See LICENSE.md for details.
  */
 
-// Package support reads and writes the values of a JSON file.
+// Package support reads files, values and variables for the other packages.
 package support
 
 import (

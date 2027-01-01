@@ -62,22 +62,27 @@ func (c *Checkout) GetPath() string {
 // GetRevision returns the revision of the checkout. It returns an empty text
 // where the path is not a git checkout of its own.
 func (c *Checkout) GetRevision() (string, error) {
+	const message = "Git cannot read the revision of the Forseti checkout"
+
 	topLevel, err := c.runGit("rev-parse", "--show-toplevel")
 
 	if _, isExit := errors.AsType[*exec.ExitError](err); isExit {
 		return "", nil
 	}
 
+	if err != nil {
+		return "", exception.NewVectorFailureError(message)
+	}
+
 	// Git also answers inside a directory of another repository, and it then
 	// names that repository.
-	if err == nil && !isSamePath(strings.TrimSuffix(topLevel, "\n"), c.path) {
+	if !isSamePath(strings.TrimSuffix(topLevel, "\n"), c.path) {
 		return "", nil
 	}
 
-	// A git that does not start fails again here.
 	revision, err := c.runGit("rev-parse", "--verify", "HEAD")
 	if err != nil {
-		return "", exception.NewVectorFailureError("Git cannot read the revision of the Forseti checkout")
+		return "", exception.NewVectorFailureError(message)
 	}
 
 	return strings.TrimSuffix(revision, "\n"), nil

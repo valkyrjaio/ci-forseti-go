@@ -105,6 +105,39 @@ func TestTheEnvironmentReachesGit(t *testing.T) {
 	assertRevision(t, created, "")
 }
 
+func TestANilEnvironmentGivesGitTheOneOfTheProcess(t *testing.T) {
+	repository := fixtures.NewGitRepositoryFixture(t, ".")
+	repository.Initialize()
+	repository.Commit()
+
+	// A broken configuration stops git, and only HOME leads git to it.
+	home := t.TempDir()
+	fixtures.WriteFileFixture(t, home, ".gitconfig", "[")
+	t.Setenv("HOME", home)
+
+	assertRevision(t, checkout.NewCheckout(repository.GetRoot(), nil), "")
+}
+
+func TestGitGetsNoVariableOfTheCallerThatNamesARepository(t *testing.T) {
+	t.Parallel()
+
+	repository := fixtures.NewGitRepositoryFixture(t, ".")
+	repository.Initialize()
+	repository.Commit()
+
+	environment := append(
+		[]string{"GIT_INDEX_FILE=" + filepath.Join(repository.GetDirectory(), "absent")},
+		repository.GetEnvironment()...,
+	)
+	original := slices.Clone(environment)
+
+	assertChanges(t, checkout.NewCheckout(repository.GetRoot(), environment), []string{})
+
+	if !slices.Equal(original, environment) {
+		t.Errorf("expected the environment of the caller to stay %q, and got %q", original, environment)
+	}
+}
+
 // assertRevision checks the revision of a checkout.
 func assertRevision(t *testing.T, created *checkout.Checkout, expected string) {
 	t.Helper()
