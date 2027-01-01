@@ -86,6 +86,33 @@ tests again with `-count=1` after you change a vector or a fixture:
 go test -count=1 ./...
 ```
 
+Each `Read` function reads a value of an input as the type that the test needs.
+A value of another type is a defect of the test, so a vector that changes its
+shape never passes by accident:
+
+```go
+input, err := vector.ReadMap(vectorCase.Input)
+if err != nil {
+	return nil, err
+}
+
+path, err := vector.ReadString(input["path"])
+if err != nil {
+	return nil, err
+}
+
+// A *int, which is nil for null and for a key that the map does not hold.
+length, err := vector.ReadOptional(input["length"], vector.ReadInteger)
+if err != nil {
+	return nil, err
+}
+
+mode, err := vector.ReadName(input["mode"], map[string]Mode{"READ": ModeRead, "WRITE": ModeWrite})
+if err != nil {
+	return nil, err
+}
+```
+
 `VectorParity` checks the repository itself. Each check gives an `Outcome`, and
 it never returns an error for a check that does not pass:
 
