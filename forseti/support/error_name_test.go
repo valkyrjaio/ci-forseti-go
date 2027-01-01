@@ -28,8 +28,8 @@ func TestTheNamesOfAnError(t *testing.T) {
 		shared string
 	}{
 		"a pointer":                     {exception.NewVectorDefectError("a"), "VectorDefectError", "VectorDefectException"},
-		"a value":                       {source.SampleNilError{}, "SampleNilError", "SampleNilException"},
-		"an error of the source tree":   {&source.SampleFirstError{}, "SampleFirstError", "SampleFirstException"},
+		"a value":                       {source.SampleNilErrorFixture{}, "SampleNilErrorFixture", "SampleNilErrorFixture"},
+		"an error of the source tree":   {&source.SampleFirstErrorFixture{}, "SampleFirstErrorFixture", "SampleFirstErrorFixture"},
 		"a name with no suffix":         {&fixtures.DoubleErrorFixture{}, "DoubleErrorFixture", "DoubleErrorFixture"},
 		"an error of the library":       {errors.New("a"), "errorString", ""},
 		"an error of a library package": {&fs.PathError{}, "PathError", ""},

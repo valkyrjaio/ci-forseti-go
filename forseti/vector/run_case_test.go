@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures"
@@ -52,7 +53,8 @@ func TestRunCaseVectors(t *testing.T) {
 	})
 }
 
-// newSampleRunner creates a runner for the trees that a case names.
+// newSampleRunner creates a runner for the trees that a case names. It knows a
+// fixture by its name without the suffix.
 func newSampleRunner(t *testing.T, trees any) *vector.VectorRunner {
 	t.Helper()
 
@@ -67,7 +69,9 @@ func newSampleRunner(t *testing.T, trees any) *vector.VectorRunner {
 		t.Fatalf("unknown trees %v", trees)
 	}
 
-	return vector.NewVectorRunner(vector.NewCodeTrees(path), nil)
+	return vector.NewVectorRunner(vector.NewCodeTrees(path), func(err error) string {
+		return strings.Replace(support.GetSharedErrorName(err), "ErrorFixture", "Exception", 1)
+	})
 }
 
 // newSampleCase creates the case that an input of the runner describes.
@@ -218,8 +222,8 @@ func withIntegerKeys(t *testing.T, value any) map[int]any {
 }
 
 func newWrappingError(cause error) error {
-	return &source.SampleFirstError{
-		SampleParentError: source.SampleParentError{Message: "the source failed", Cause: cause},
+	return &source.SampleFirstErrorFixture{
+		SampleParentErrorFixture: source.SampleParentErrorFixture{Message: "the source failed", Cause: cause},
 	}
 }
 
@@ -227,13 +231,13 @@ func newWrappingError(cause error) error {
 func newSampleError(t *testing.T, name string, message string) error {
 	t.Helper()
 
-	parent := source.SampleParentError{Message: message, Cause: nil}
+	parent := source.SampleParentErrorFixture{Message: message, Cause: nil}
 
 	switch name {
 	case "SampleFirstException":
-		return &source.SampleFirstError{SampleParentError: parent}
+		return &source.SampleFirstErrorFixture{SampleParentErrorFixture: parent}
 	case "SampleSecondException":
-		return &source.SampleSecondError{SampleParentError: parent}
+		return &source.SampleSecondErrorFixture{SampleParentErrorFixture: parent}
 	default:
 		t.Fatalf("unknown throwable %q", name)
 

@@ -7,42 +7,42 @@
  */
 
 // Package source is the small source tree that the tests of the runner use as
-// the code under test. The vectors give the names of the errors.
+// the code under test.
 package source
 
-// SampleParentError is the part that the two sample errors share.
-type SampleParentError struct {
+// SampleParentErrorFixture is the part that the two sample errors share.
+type SampleParentErrorFixture struct { //nolint:errname // The name of a fixture ends in Fixture.
 	Message string
 	Cause   error
 }
 
 // Error returns the message.
-func (e *SampleParentError) Error() string {
+func (e *SampleParentErrorFixture) Error() string {
 	return e.Message
 }
 
 // Unwrap returns the cause.
-func (e *SampleParentError) Unwrap() error {
+func (e *SampleParentErrorFixture) Unwrap() error {
 	return e.Cause
 }
 
-// SampleFirstError is an error that the sample component declares.
-type SampleFirstError struct {
-	SampleParentError
+// SampleFirstErrorFixture is an error that the sample component declares.
+type SampleFirstErrorFixture struct { //nolint:errname // The name of a fixture ends in Fixture.
+	SampleParentErrorFixture
 }
 
-// SampleSecondError is another error that the sample component declares.
-type SampleSecondError struct {
-	SampleParentError
+// SampleSecondErrorFixture is another error that the sample component declares.
+type SampleSecondErrorFixture struct { //nolint:errname // The name of a fixture ends in Fixture.
+	SampleParentErrorFixture
 }
 
-// SampleNilError is an error whose method panics.
-type SampleNilError struct {
+// SampleNilErrorFixture is an error whose method panics.
+type SampleNilErrorFixture struct { //nolint:errname // The name of a fixture ends in Fixture.
 	Cause error
 }
 
 // Error returns the message of a cause that is nil.
-func (e SampleNilError) Error() string {
+func (e SampleNilErrorFixture) Error() string {
 	return e.Cause.Error()
 }
 

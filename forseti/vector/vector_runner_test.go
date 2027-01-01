@@ -35,9 +35,10 @@ func checkError(err error, throws *string) data.Outcome {
 func TestTheNamesThatAnErrorAgreesWith(t *testing.T) {
 	t.Parallel()
 
-	const shared = "SampleFirstException"
+	const shared = "ForsetiRuntimeException"
 
-	sample := newSampleError(t, shared, "the source failed")
+	// The name of this type has the suffix, and its message is empty.
+	sample := &exception.ForsetiRuntimeError{}
 	failure := errors.New("the library failed")
 
 	tests := map[string]struct {
@@ -46,10 +47,10 @@ func TestTheNamesThatAnErrorAgreesWith(t *testing.T) {
 		expected string
 	}{
 		"the shared name":          {sample, shared, ""},
-		"the name of the type":     {sample, "SampleFirstError", "Expected `SampleFirstError`, and the operation threw `SampleFirstException`: the source failed"},
+		"the name of the type":     {sample, "ForsetiRuntimeError", "Expected `ForsetiRuntimeError`, and the operation threw `ForsetiRuntimeException`: "},
 		"a wrapped error":          {fmt.Errorf("outer: %w", sample), shared, ""},
 		"one of two joined errors": {errors.Join(failure, sample), shared, ""},
-		"an outermost shared name": {fmt.Errorf("outer: %w", sample), "other", "Expected `other`, and the operation threw `SampleFirstException`: outer: the source failed"},
+		"an outermost shared name": {fmt.Errorf("outer: %w", sample), "other", "Expected `other`, and the operation threw `ForsetiRuntimeException`: outer: "},
 		"no shared name":           {failure, "errorString", "Expected `errorString`, and the operation threw `errorString`: the library failed"},
 	}
 
@@ -150,9 +151,9 @@ func TestEachRaiseOfAPanicCounts(t *testing.T) {
 func TestAnErrorWithANilPartIsNoPanicOfTheRunner(t *testing.T) {
 	t.Parallel()
 
-	var typedNil *source.SampleFirstError
+	var typedNil *source.SampleFirstErrorFixture
 
-	expected := "The test itself failed, not the operation: the returned error holds a nil `SampleFirstError`"
+	expected := "The test itself failed, not the operation: the returned error holds a nil `SampleFirstErrorFixture`"
 	vectorCase := vectordata.VectorCase{Fails: true, Declared: true}
 
 	actual := vector.NewVectorRunner(vector.NewCodeTrees(sampleSource), nil).Check(vectorCase, func(any) (any, error) {
@@ -165,7 +166,7 @@ func TestAnErrorWithANilPartIsNoPanicOfTheRunner(t *testing.T) {
 	// The nil is inside the error here, so only its method panics.
 	failure := "The operation panicked: runtime error: invalid memory address or nil pointer dereference"
 
-	if actual := checkError(source.SampleNilError{}, nil); actual.Message != failure {
+	if actual := checkError(source.SampleNilErrorFixture{}, nil); actual.Message != failure {
 		t.Errorf("expected %q, and got %q", failure, actual.Message)
 	}
 
@@ -185,8 +186,8 @@ func TestTheNamesSettingReplacesTheDefault(t *testing.T) {
 	})
 
 	tests := map[string]string{
-		"AppSampleFirstError":  "",
-		"SampleFirstException": "Expected `SampleFirstException`, and the operation threw `AppSampleFirstError`: a",
+		"AppSampleFirstErrorFixture": "",
+		"SampleFirstException":       "Expected `SampleFirstException`, and the operation threw `AppSampleFirstErrorFixture`: a",
 	}
 
 	for throws, expected := range tests {
