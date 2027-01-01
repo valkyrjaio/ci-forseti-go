@@ -344,3 +344,44 @@ func TestGetOperationsReportsABrokenManifest(t *testing.T) {
 
 	fixtures.AssertErrorFixture(t, err, "Cannot read `/absent.json`: no such file or directory")
 }
+
+func TestAnOperationIsConsumedOnlyWhenItsAdapterIsDeclared(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	for name, adapter := range map[string]string{"list": "", "send": `"adapter": "smtp", `, "sign": `"adapter": "s3", `} {
+		fixtures.WriteFileFixture(
+			t,
+			directory,
+			"component/mail/vectors/"+name+".json",
+			`{"operation": "mail.`+name+`", `+adapter+`"cases": [{"id": "a", "expect": 1}]}`,
+		)
+	}
+
+	path := fixtures.WriteFileFixture(
+		t,
+		directory,
+		"parity.json",
+		`{"vectors": "0123456789abcdef0123456789abcdef01234567", "components": [], "adapters": {"mail": ["smtp", "ftp"]}}`,
+	)
+	loader := vector.NewVectorLoader(checkout.NewCheckout(directory, nil), manifest.NewManifest(path))
+
+	operations, err := loader.GetOperations("mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if expected := []string{"mail.list", "mail.send"}; !slices.Equal(expected, operations) {
+		t.Errorf("expected %q, and got %q", expected, operations)
+	}
+
+	unknown, err := loader.GetUnknownAdapters()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if expected := []string{"mail.ftp"}; !slices.Equal(expected, unknown) {
+		t.Errorf("expected %q, and got %q", expected, unknown)
+	}
+}
