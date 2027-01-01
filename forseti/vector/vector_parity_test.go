@@ -18,6 +18,7 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/manifest"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/outcome/data"
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector"
 )
 
@@ -43,6 +44,46 @@ func TestPinnedRevisionVectors(t *testing.T) {
 	})
 }
 
+func TestParityVectors(t *testing.T) {
+	t.Parallel()
+
+	fixtures.RunHarnessVectors(t, "parity", func(t *testing.T, harnessCase fixtures.HarnessVectorFixture) {
+		t.Helper()
+
+		checkoutName, _ := harnessCase.Input["checkout"].(string)
+		manifestName, _ := harnessCase.Input["manifest"].(string)
+		parity := vector.NewVectorParity(
+			checkout.NewCheckout(fixtures.GetHarnessPath(t, filepath.Join("checkouts", checkoutName)), nil),
+			manifest.NewManifest(fixtures.GetHarnessPath(t, filepath.Join("manifests", manifestName+".json"))),
+			nil,
+		)
+
+		switch harnessCase.Input["check"] {
+		case "known-components":
+			assertHarnessOutcome(t, harnessCase, parity.KnownComponents())
+		case "known-adapters":
+			assertHarnessOutcome(t, harnessCase, parity.KnownAdapters())
+		case "consumers":
+			component, _ := harnessCase.Input["component"].(string)
+			assertHarnessOutcome(t, harnessCase, parity.Consumers(component, getConsumed(t, harnessCase)))
+		default:
+			t.Fatalf("unknown check %v", harnessCase.Input["check"])
+		}
+	})
+}
+
+// getConsumed returns the operations that a case consumes.
+func getConsumed(t *testing.T, harnessCase fixtures.HarnessVectorFixture) []string {
+	t.Helper()
+
+	consumed, isList := support.GetStrings(harnessCase.Input["consumed"])
+	if !isList {
+		t.Fatalf("expected a list of operations, and got %v", harnessCase.Input["consumed"])
+	}
+
+	return consumed
+}
+
 // assertHarnessOutcome checks an outcome against the expected one of a case.
 func assertHarnessOutcome(t *testing.T, harnessCase fixtures.HarnessVectorFixture, outcome data.Outcome) {
 	t.Helper()
@@ -52,7 +93,7 @@ func assertHarnessOutcome(t *testing.T, harnessCase fixtures.HarnessVectorFixtur
 	}
 
 	texts, _ := harnessCase.Expect["messageContains"].([]any)
-	if len(texts) == 0 && outcome.Message != "" {
+	if outcome.Status == data.OutcomeStatusPass && outcome.Message != "" {
 		t.Errorf("expected no message, and got %q", outcome.Message)
 	}
 
@@ -174,6 +215,61 @@ func TestPinnedRevisionReportsABrokenManifestAsADefect(t *testing.T) {
 	expected := data.Outcome{
 		Status:  data.OutcomeStatusDefect,
 		Message: "Cannot read `/absent/parity.json`: no such file or directory",
+	}
+	if outcome != expected {
+		t.Errorf("expected %v, and got %v", expected, outcome)
+	}
+}
+
+func TestEachCheckReportsADefect(t *testing.T) {
+	t.Parallel()
+
+	path := fixtures.GetHarnessPath(t, "checkouts/valid")
+	declared := manifest.NewManifest(fixtures.GetHarnessPath(t, "manifests/declared.json"))
+	noManifest := vector.NewVectorParity(checkout.NewCheckout(path, nil), manifest.NewManifest("/absent.json"), nil)
+	noCheckout := vector.NewVectorParity(checkout.NewCheckout("/absent", nil), declared, nil)
+
+	const (
+		manifestMessage = "Cannot read `/absent.json`: no such file or directory"
+		checkoutMessage = "Cannot read `/absent/component`: it is not a readable directory"
+		vectorsMessage  = "Cannot read `/absent/component/sample/vectors`: it is not a readable directory"
+	)
+
+	tests := map[string]struct {
+		outcome data.Outcome
+		message string
+	}{
+		"the components and the manifest": {noManifest.KnownComponents(), manifestMessage},
+		"the adapters and the manifest":   {noManifest.KnownAdapters(), manifestMessage},
+		"the consumers and the manifest":  {noManifest.Consumers("sample", nil), manifestMessage},
+		"the components and the checkout": {noCheckout.KnownComponents(), checkoutMessage},
+		"the adapters and the checkout":   {noCheckout.KnownAdapters(), checkoutMessage},
+		"the consumers and the checkout":  {noCheckout.Consumers("sample", nil), vectorsMessage},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if expected := (data.Outcome{Status: data.OutcomeStatusDefect, Message: test.message}); test.outcome != expected {
+				t.Errorf("expected %v, and got %v", expected, test.outcome)
+			}
+		})
+	}
+}
+
+func TestAGapWithEveryConsumerNamesOnlyTheComponent(t *testing.T) {
+	t.Parallel()
+
+	outcome := vector.NewVectorParity(
+		checkout.NewCheckout(fixtures.GetHarnessPath(t, "checkouts/valid"), nil),
+		manifest.NewManifest(fixtures.GetHarnessPath(t, "manifests/undeclared.json")),
+		nil,
+	).Consumers("other", []string{"other.counter.count"})
+
+	expected := data.Outcome{
+		Status:  data.OutcomeStatusGap,
+		Message: "Gap: parity.json does not declare the component `other`.",
 	}
 	if outcome != expected {
 		t.Errorf("expected %v, and got %v", expected, outcome)

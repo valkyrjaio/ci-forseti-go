@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/checkout"
@@ -263,4 +264,34 @@ func TestGetFixtureGivesTheSource(t *testing.T) {
 	_, err := loader.GetFixture("sample", "absent")
 
 	fixtures.AssertErrorFixture(t, err, "The fixture `absent` of the component `sample` does not exist")
+}
+
+func TestOperationsAreInOrderWithoutTheirExtension(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	// `all-by.json` comes before `all.json`, and `all` comes before `all-by`.
+	for _, name := range []string{"all", "all-by"} {
+		fixtures.WriteFileFixture(
+			t,
+			directory,
+			"component/mail/vectors/"+name+".json",
+			`{"operation": "mail.`+name+`", "cases": [{"id": "a", "expect": 1}]}`,
+		)
+	}
+
+	fixtures.WriteFileFixture(t, directory, "component/mail/vectors/README.md", "")
+
+	path := fixtures.GetHarnessPath(t, "manifests/declared.json")
+	loader := vector.NewVectorLoader(checkout.NewCheckout(directory, nil), manifest.NewManifest(path))
+
+	actual, err := loader.GetOperations("mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if expected := []string{"mail.all", "mail.all-by"}; !slices.Equal(expected, actual) {
+		t.Errorf("expected %q, and got %q", expected, actual)
+	}
 }

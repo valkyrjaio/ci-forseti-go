@@ -86,10 +86,18 @@ tests again with `-count=1` after you change a vector or a fixture:
 go test -count=1 ./...
 ```
 
-`VectorParity` checks that the checkout is at the pinned revision, with no
-local change. It gives an `Outcome`, and it never returns an error for a check
-that does not pass. The test cache of Go does not see a new revision, so run
-this check with `-count=1`:
+`VectorParity` checks the repository itself. Each check gives an `Outcome`, and
+it never returns an error for a check that does not pass:
+
+- `PinnedRevision()`: the checkout is at the pinned revision, with no local
+  change.
+- `KnownComponents()` and `KnownAdapters()`: Forseti has vectors for each
+  component and each adapter that `parity.json` declares.
+- `Consumers()`: the tests use each operation of a component. It takes the list
+  of the operations that the tests use.
+
+The test cache of Go does not see a new revision, so run these checks with
+`-count=1`:
 
 ```go
 parity := vector.NewVectorParity(forseti, manifest.NewManifest("../parity.json"), nil)

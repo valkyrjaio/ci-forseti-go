@@ -9,7 +9,9 @@
 package vector
 
 import (
+	"cmp"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/checkout"
@@ -25,19 +27,60 @@ const continuousIntegrationVariable = "CI"
 type VectorParity struct {
 	checkout    *checkout.Checkout
 	manifest    *manifest.Manifest
+	loader      *VectorLoader
 	environment []string
 }
 
 // NewVectorParity creates the checks of a checkout and a manifest. A nil
 // environment is the one of the process.
 func NewVectorParity(checkout *checkout.Checkout, manifest *manifest.Manifest, environment []string) *VectorParity {
-	return &VectorParity{checkout: checkout, manifest: manifest, environment: environment}
+	return &VectorParity{
+		checkout:    checkout,
+		manifest:    manifest,
+		loader:      NewVectorLoader(checkout, manifest),
+		environment: environment,
+	}
 }
 
 // PinnedRevision checks that the checkout is at the revision that the manifest
 // pins, with no local change.
 func (p *VectorParity) PinnedRevision() data.Outcome {
 	return getOutcome(p.comparePinnedRevision())
+}
+
+// KnownComponents checks that Forseti has vectors for each component that the
+// manifest declares.
+func (p *VectorParity) KnownComponents() data.Outcome {
+	declared, manifestErr := p.manifest.GetDeclaredComponents()
+	known, checkoutErr := p.loader.GetKnownComponents()
+
+	return getOutcome(
+		getMissingOutcome("No vectors exist for the components: ", getMissing(declared, known)),
+		cmp.Or(manifestErr, checkoutErr),
+	)
+}
+
+// KnownAdapters checks that a vector file names each adapter that the manifest
+// declares.
+func (p *VectorParity) KnownAdapters() data.Outcome {
+	unknown, err := p.loader.GetUnknownAdapters()
+
+	return getOutcome(getMissingOutcome("No vectors exist for the adapters: ", unknown), err)
+}
+
+// Consumers checks that the tests consume each operation of a component. It
+// takes the operations that the tests consume.
+func (p *VectorParity) Consumers(component string, consumed []string) data.Outcome {
+	declared, manifestErr := p.manifest.GetDeclaredComponents()
+	operations, checkoutErr := p.loader.GetOperations(component)
+	outcome := getMissingOutcome("No test consumes: ", getMissing(operations, consumed))
+
+	if !slices.Contains(declared, component) {
+		message := "Gap: parity.json does not declare the component `" + component + "`. " + outcome.Message
+		outcome = data.Outcome{Status: data.OutcomeStatusGap, Message: strings.TrimSuffix(message, " ")}
+	}
+
+	return getOutcome(outcome, cmp.Or(manifestErr, checkoutErr))
 }
 
 // comparePinnedRevision returns the outcome of the check.
@@ -100,6 +143,31 @@ func getOutcome(outcome data.Outcome, err error) data.Outcome {
 	}
 
 	return data.Outcome{Status: data.OutcomeStatusDefect, Message: err.Error()}
+}
+
+// getMissing returns each name that another list does not hold, in order.
+func getMissing(names []string, others []string) []string {
+	missing := []string{}
+
+	for _, name := range names {
+		if !slices.Contains(others, name) {
+			missing = append(missing, name)
+		}
+	}
+
+	slices.Sort(missing)
+
+	return missing
+}
+
+// getMissingOutcome returns a failure that lists the missing names, and a pass
+// where no name is missing.
+func getMissingOutcome(message string, missing []string) data.Outcome {
+	if len(missing) == 0 {
+		return data.Outcome{Status: data.OutcomeStatusPass, Message: ""}
+	}
+
+	return newFailure(message + strings.Join(missing, ", "))
 }
 
 // newFailure creates the outcome of a check that does not pass.

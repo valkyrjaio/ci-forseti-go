@@ -90,12 +90,122 @@ func (l *VectorLoader) GetFixture(component string, fixture string) (string, err
 	return path, nil
 }
 
+// GetKnownComponents returns each component that has a `vectors/` directory, in
+// order.
+func (l *VectorLoader) GetKnownComponents() ([]string, error) {
+	directory := filepath.Join(l.checkout.GetPath(), "component")
+
+	names, err := support.GetNames(directory)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(names, func(name string) bool {
+		return !support.IsDirectory(filepath.Join(directory, name, "vectors"))
+	}), nil
+}
+
+// GetUnknownAdapters returns each declared adapter that no vector file of its
+// component names, as `component.name`, in order.
+func (l *VectorLoader) GetUnknownAdapters() ([]string, error) {
+	declared, manifestErr := l.manifest.GetAdapters()
+	known, checkoutErr := l.GetKnownComponents()
+
+	err := cmp.Or(manifestErr, checkoutErr)
+	if err != nil {
+		return nil, err
+	}
+
+	unknown := []string{}
+
+	// A sorted walk reports the same broken vector file on each run.
+	for _, component := range slices.Sorted(maps.Keys(declared)) {
+		named := map[string]bool{}
+
+		if slices.Contains(known, component) {
+			files, err := l.getFiles(component)
+			if err != nil {
+				return nil, err
+			}
+
+			for _, file := range files {
+				if file.Adapter != nil {
+					named[*file.Adapter] = true
+				}
+			}
+		}
+
+		for _, adapter := range declared[component] {
+			if !named[adapter] {
+				unknown = append(unknown, component+"."+adapter)
+			}
+		}
+	}
+
+	slices.Sort(unknown)
+
+	return unknown, nil
+}
+
+// GetOperations returns the operations of one component that the port consumes,
+// in order.
+func (l *VectorLoader) GetOperations(component string) ([]string, error) {
+	declared, err := l.manifest.GetDeclaredAdapters(component)
+	if err != nil {
+		return nil, err
+	}
+
+	files, err := l.getFiles(component)
+	if err != nil {
+		return nil, err
+	}
+
+	operations := []string{}
+
+	for operation, file := range files {
+		if file.Adapter == nil || slices.Contains(declared, *file.Adapter) {
+			operations = append(operations, operation)
+		}
+	}
+
+	slices.Sort(operations)
+
+	return operations, nil
+}
+
+// getFiles reads and checks each vector file of a component, by operation.
+func (l *VectorLoader) getFiles(component string) (map[string]*data.VectorFile, error) {
+	names, err := support.GetNames(filepath.Join(l.checkout.GetPath(), "component", component, "vectors"))
+	if err != nil {
+		return nil, err
+	}
+
+	files := make(map[string]*data.VectorFile, len(names))
+
+	for _, name := range names {
+		operation, isVector := strings.CutSuffix(component+"."+name, ".json")
+		if !isVector {
+			continue
+		}
+
+		// The caller uses no case, so no case needs to know whether the manifest declares it.
+		file, err := l.getFile(operation, false)
+		if err != nil {
+			return nil, err
+		}
+
+		files[operation] = file
+	}
+
+	return files, nil
+}
+
 // getFile reads and checks the vector file of an operation.
 func (l *VectorLoader) getFile(operation string, declared bool) (*data.VectorFile, error) {
 	component, name, _ := strings.Cut(operation, ".")
 	path := filepath.Join(l.checkout.GetPath(), "component", component, "vectors", name+".json")
 
-	if !isFile(path) {
+	if !support.IsFile(path) {
 		return nil, exception.NewVectorDefectError("No vectors exist for the operation `" + operation + "`")
 	}
 
@@ -152,7 +262,7 @@ func (l *VectorLoader) copyFixture(component string, reference any, directory st
 		return "", err
 	}
 
-	if !isFile(source) {
+	if !support.IsFile(source) {
 		return "", newNoFileError(component, fixture)
 	}
 
@@ -175,11 +285,4 @@ func newNoFileError(component string, fixture string) error {
 	return exception.NewVectorDefectError(
 		fmt.Sprintf("The fixture `%s` of the component `%s` is not a file", fixture, component),
 	)
-}
-
-// isFile reports whether a path names a file.
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-
-	return err == nil && info.Mode().IsRegular()
 }
