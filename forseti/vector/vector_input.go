@@ -10,6 +10,7 @@ package vector
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 
@@ -58,6 +59,11 @@ func ReadInteger(value any) (int, error) {
 	integer, err := strconv.Atoi(number.String())
 	if err == nil {
 		return integer, nil
+	}
+
+	// A float64 can round a number below the minimum to the minimum.
+	if errors.Is(err, strconv.ErrRange) {
+		return 0, newTypeError("an integer", value)
 	}
 
 	// A conversion of a number that no int can hold gives another number.

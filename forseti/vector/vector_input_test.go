@@ -100,6 +100,35 @@ func readPlainValue(t *testing.T, name string, value any) (any, error) {
 	}
 }
 
+func TestEachReadButTheOptionalOneReportsANull(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]error{
+		"a map":      getNullError(vector.ReadMap),
+		"a list":     getNullError(vector.ReadList),
+		"a string":   getNullError(vector.ReadString),
+		"an integer": getNullError(vector.ReadInteger),
+		"a number":   getNullError(vector.ReadNumber),
+		"a boolean":  getNullError(vector.ReadBoolean),
+	}
+
+	for expected, err := range tests {
+		fixtures.AssertErrorFixture(t, err, "The test reads "+expected+", and the vector holds null")
+	}
+
+	_, err := vector.ReadName(nil, map[string]int{"": 1})
+
+	fixtures.AssertErrorFixture(t, err, "The test reads a string, and the vector holds null")
+}
+
+// getNullError returns the error of a read for null, which is also the value of a
+// key that the input does not hold.
+func getNullError[T any](read func(value any) (T, error)) error {
+	_, err := read(nil)
+
+	return err
+}
+
 func TestReadIntegerKeepsEachValueThatAnIntHolds(t *testing.T) {
 	t.Parallel()
 
@@ -127,7 +156,7 @@ func TestReadIntegerKeepsEachValueThatAnIntHolds(t *testing.T) {
 func TestReadIntegerReportsANumberThatNoIntHolds(t *testing.T) {
 	t.Parallel()
 
-	for _, text := range []string{"9223372036854775808", "-9223372036854777856", "1e300", "-1e300", "1e999"} {
+	for _, text := range []string{"9223372036854775808", "-9223372036854775809", "9223372036854775808.0", "-9223372036854777856.0", "1e300", "-1e300", "1e999"} {
 		_, err := vector.ReadInteger(json.Number(text))
 
 		fixtures.AssertErrorFixture(t, err, "The test reads an integer, and the vector holds "+text)
