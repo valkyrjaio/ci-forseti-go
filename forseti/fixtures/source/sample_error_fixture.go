@@ -73,3 +73,10 @@ func CleanUpFixture(cleanUp func()) {
 
 	PanicFixture()
 }
+
+// PanicNilFixture raises an error that holds a nil pointer.
+func PanicNilFixture() {
+	var err *SampleFirstErrorFixture
+
+	panic(err)
+}

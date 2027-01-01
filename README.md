@@ -152,6 +152,46 @@ relative to the file that calls it. A panic in a `_test.go` file, or in a
 `fixtures` package under that directory, is a defect of the test. Any other panic
 in that directory is a failure of your code.
 
+`RunSteps` runs a case that holds a list of calls on one object. Your function runs
+one step, and the steps of the case give the list of results:
+
+```go
+outcome := runner.Check(vectorCase, func(input any) (any, error) {
+	values, err := vector.ReadMap(input)
+	if err != nil {
+		return nil, err
+	}
+
+	counter := NewCounter()
+
+	return runner.RunSteps(values["steps"], func(step data.VectorStep) (any, error) {
+		switch step.Call {
+		case "add":
+			number, err := vector.ReadInteger(step.GetArgument(0))
+			if err != nil {
+				return nil, err
+			}
+
+			return nil, counter.Add(number)
+		case "total":
+			return counter.Total(), nil
+		default:
+			return nil, exception.NewVectorDefectError("The test maps no call " + step.Call)
+		}
+	}, nil)
+})
+```
+
+- `step.On` names the object of the step, and it is `parent` where the step names
+  none.
+- The last argument turns a raw result into plain values, such as an object into
+  its name. `RunSteps` runs the step `same` itself, and compares the raw results.
+  Return a pointer to an object, and give its type at least one field, because Go
+  can give two objects of an empty type one address.
+- An error of an earlier step never satisfies a case that expects an error.
+- `RunNestedSteps` runs the steps that a call receives, such as the steps of a
+  factory. `step.On` is empty there where the step names no object.
+
 `VectorParity` checks the repository itself. Each check gives an `Outcome`, and
 it never returns an error for a check that does not pass:
 
