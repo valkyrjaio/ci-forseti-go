@@ -43,9 +43,8 @@ pins a revision of Forseti, and it declares the components that must pass:
 `VALKYRJA_VECTORS_PATH` names a checkout of Forseti at that revision. The
 package reads the checkout, and it never downloads one.
 
-`VectorLoader` gives the cases of one operation. A map whose only key is
-`fixture` becomes the path of a copy, so a test can change the file. `GetCases`
-writes each copy under the directory that you give, and `t.TempDir()` removes it:
+`VectorReporter` runs the cases of one operation. Each case is a subtest with the
+id of the case:
 
 ```go
 import (
@@ -56,28 +55,39 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector"
 )
 
-func TestGetService(t *testing.T) {
+func newReporter(t *testing.T) *vector.VectorReporter {
+	t.Helper()
+
 	// A nil environment is the one of the process.
 	forseti, err := checkout.NewCheckoutFromEnvironment(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	// The manifest is relative to the directory of the test, and the source
+	// directory is relative to this file.
 	loader := vector.NewVectorLoader(forseti, manifest.NewManifest("../parity.json"))
+	runner := vector.NewVectorRunner(vector.NewCodeTrees(".."), nil)
 
-	cases, err := loader.GetCases("container.manager.child-container.get-service", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	return vector.NewVectorReporter(loader, runner)
+}
 
-	for _, vectorCase := range cases {
-		t.Run(vectorCase.ID, func(t *testing.T) {
-			// A case holds one of Expect, Throws and Fails.
-			t.Log(vectorCase.Input, vectorCase.Expect)
-		})
-	}
+func TestGreet(t *testing.T) {
+	newReporter(t).RunVectors(t, "sample.greeter.greet", func(input any) (any, error) {
+		name, err := vector.ReadString(input)
+		if err != nil {
+			return nil, err
+		}
+
+		return greeter.Greet(name)
+	})
 }
 ```
+
+A gap and a skip mark the test as skipped. A failure and a defect fail it.
+
+A map in an input whose only key is `fixture` becomes the path of a copy, so a
+test can change the file. Go removes the copies when the test ends.
 
 Warning: the test cache of Go does not see a change inside the checkout. Run the
 tests again with `-count=1` after you change a vector or a fixture:
@@ -91,43 +101,30 @@ A value of another type is a defect of the test, so a vector that changes its
 shape never passes by accident:
 
 ```go
-input, err := vector.ReadMap(vectorCase.Input)
+values, err := vector.ReadMap(input)
 if err != nil {
 	return nil, err
 }
 
-path, err := vector.ReadString(input["path"])
+path, err := vector.ReadString(values["path"])
 if err != nil {
 	return nil, err
 }
 
 // A *int, which is nil for null and for a key that the map does not hold.
-length, err := vector.ReadOptional(input["length"], vector.ReadInteger)
+length, err := vector.ReadOptional(values["length"], vector.ReadInteger)
 if err != nil {
 	return nil, err
 }
 
-mode, err := vector.ReadName(input["mode"], map[string]Mode{"READ": ModeRead, "WRITE": ModeWrite})
+mode, err := vector.ReadName(values["mode"], map[string]Mode{"READ": ModeRead, "WRITE": ModeWrite})
 if err != nil {
 	return nil, err
 }
 ```
 
-`VectorRunner` runs one case. It gives the input to your function, compares the
-result with the case, and returns an `Outcome`:
-
-```go
-runner := vector.NewVectorRunner(vector.NewCodeTrees(".."), nil)
-
-outcome := runner.Check(vectorCase, func(input any) (any, error) {
-	name, err := vector.ReadString(input)
-	if err != nil {
-		return nil, err
-	}
-
-	return greeter.Greet(name)
-})
-```
+`VectorRunner` checks each case. It gives the input to your function, and compares
+the result with the case. `Check` does this for one case, and returns an `Outcome`.
 
 Return the whole result as plain Go values, such as strings, numbers, slices and
 maps. A nil slice is an empty list, and a nil pointer is null. A struct equals
@@ -144,8 +141,7 @@ starts with no domain, such as `module app`. The second argument of
 `NewVectorRunner` gives the name of an error, where yours follow another rule.
 
 Warning: any returned error satisfies a case that only expects a failure. Return
-`exception.NewVectorDefectError(reason)` for a mistake of the test itself, or call
-`t.Fatal`.
+`exception.NewVectorDefectError(reason)` for a mistake of the test itself.
 
 A panic never satisfies a case. `NewCodeTrees` takes the directory of your code,
 relative to the file that calls it. A panic in a `_test.go` file, or in a
@@ -156,7 +152,7 @@ in that directory is a failure of your code.
 one step, and the steps of the case give the list of results:
 
 ```go
-outcome := runner.Check(vectorCase, func(input any) (any, error) {
+reporter.RunVectors(t, "sample.counter.run", func(input any) (any, error) {
 	values, err := vector.ReadMap(input)
 	if err != nil {
 		return nil, err
@@ -164,7 +160,7 @@ outcome := runner.Check(vectorCase, func(input any) (any, error) {
 
 	counter := NewCounter()
 
-	return runner.RunSteps(values["steps"], func(step data.VectorStep) (any, error) {
+	return reporter.GetRunner().RunSteps(values["steps"], func(step data.VectorStep) (any, error) {
 		switch step.Call {
 		case "add":
 			number, err := vector.ReadInteger(step.GetArgument(0))
@@ -193,7 +189,7 @@ outcome := runner.Check(vectorCase, func(input any) (any, error) {
   factory. `step.On` is empty there where the step names no object.
 
 `VectorParity` checks the repository itself. Each check gives an `Outcome`, and
-it never returns an error for a check that does not pass:
+`AssertOutcome` reports it to the test:
 
 - `PinnedRevision()`: the checkout is at the pinned revision, with no local
   change.
@@ -203,21 +199,26 @@ it never returns an error for a check that does not pass:
   of the operations that the tests use, and `GetConsumedOperations()` reads that
   list from the source of the tests.
 
-The test cache of Go does not see a new revision, so run these checks with
-`-count=1`:
+`AssertOutcome` ends the test for any other status than a pass, so give each check
+a test of its own. `newParity` is a function of your own that calls
+`vector.NewVectorParity(forseti, manifest, nil)`. The test cache of Go does not see
+a new revision, so run these checks with `-count=1`:
 
 ```go
-parity := vector.NewVectorParity(forseti, manifest.NewManifest("../parity.json"), nil)
-outcome := parity.PinnedRevision()
-
-// outcome.Status is an OutcomeStatus, and outcome.Message gives the reason.
-
-operations, err := parity.GetConsumedOperations("..")
-if err != nil {
-	t.Fatal(err)
+func TestThePinnedRevision(t *testing.T) {
+	vector.AssertOutcome(t, newParity(t).PinnedRevision())
 }
 
-outcome = parity.Consumers("container", operations)
+func TestTheConsumers(t *testing.T) {
+	parity := newParity(t)
+
+	operations, err := parity.GetConsumedOperations("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	vector.AssertOutcome(t, parity.Consumers("container", operations))
+}
 ```
 
 Write the operation as a literal string. An operation in a constant or a
