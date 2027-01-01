@@ -201,10 +201,10 @@ func TestAFileThatCannotBeReadStaysInTheList(t *testing.T) {
 	directory := t.TempDir()
 
 	// No user can read a link to a file that does not exist.
-	err := os.Symlink(filepath.Join(directory, "absent"), filepath.Join(directory, "a_test.go"))
+	err := os.Symlink(filepath.Join(directory, "absent"), filepath.Join(directory, "linked_test.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	assertTestFiles(t, directory, []string{"a_test.go"})
+	assertTestFiles(t, directory, []string{"linked_test.go"})
 }
