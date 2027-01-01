@@ -113,6 +113,39 @@ if err != nil {
 }
 ```
 
+`VectorRunner` runs one case. It gives the input to your function, compares the
+result with the case, and returns an `Outcome`:
+
+```go
+runner := vector.NewVectorRunner(vector.NewCodeTrees("example.com/app"), nil)
+
+outcome := runner.Check(vectorCase, func(input any) (any, error) {
+	name, err := vector.ReadString(input)
+	if err != nil {
+		return nil, err
+	}
+
+	return greeter.Greet(name)
+})
+```
+
+Return the whole result as plain Go values, such as strings, numbers, slices and
+maps. A nil slice is an empty list, and a nil pointer is null. A struct equals
+nothing, so put the fields that the case names in a map.
+
+- `vector.AnyOrder(list)` marks a list whose order does not count.
+- `vector.NewUnsupportedError(reason)` reports that your code lacks the
+  operation.
+
+An error satisfies a case by the name of its type: `NotFoundError` is
+`NotFoundException` in a vector, and a wrapped error counts too. An error of the
+standard library has no such name. The second argument of `NewVectorRunner`
+gives the name of an error, where yours follow another rule.
+
+A panic never satisfies a case. `NewCodeTrees` takes the import path of your
+module, so a panic in a `_test.go` file or in a `fixtures` package is a defect of
+the test, and any other panic in your module is a failure of your code.
+
 `VectorParity` checks the repository itself. Each check gives an `Outcome`, and
 it never returns an error for a check that does not pass:
 
