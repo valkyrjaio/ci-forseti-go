@@ -66,6 +66,8 @@ func (c *Checkout) GetRevision() (string, error) {
 
 	topLevel, err := c.runGit("rev-parse", "--show-toplevel")
 
+	// The definition counts each failure of this command as no checkout, a broken
+	// configuration included. CI turns that result into a failure.
 	if _, isExit := errors.AsType[*exec.ExitError](err); isExit {
 		return "", nil
 	}
