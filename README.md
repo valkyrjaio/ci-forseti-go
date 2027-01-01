@@ -86,6 +86,18 @@ tests again with `-count=1` after you change a vector or a fixture:
 go test -count=1 ./...
 ```
 
+`VectorParity` checks that the checkout is at the pinned revision, with no
+local change. It gives an `Outcome`, and it never returns an error for a check
+that does not pass. The test cache of Go does not see a new revision, so run
+this check with `-count=1`:
+
+```go
+parity := vector.NewVectorParity(forseti, manifest.NewManifest("../parity.json"), nil)
+outcome := parity.PinnedRevision()
+
+// outcome.Status is an OutcomeStatus, and outcome.Message gives the reason.
+```
+
 A `VectorDefectError` reports a manifest, a checkout or a vector file that is not
 valid. [`TEST_VECTOR_HARNESS.md`][harness url] holds the full rules.
 

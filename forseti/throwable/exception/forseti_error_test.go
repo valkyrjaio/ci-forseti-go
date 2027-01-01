@@ -22,6 +22,7 @@ func TestEachErrorIsAForsetiThrowable(t *testing.T) {
 		"":             &exception.ForsetiRuntimeError{},
 		"no message":   exception.NewVectorDefectError("no message"),
 		"the manifest": exception.NewVectorDefectError("the manifest"),
+		"the result":   exception.NewVectorFailureError("the result"),
 	}
 
 	for message, throwable := range throwables {
