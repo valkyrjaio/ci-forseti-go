@@ -6,13 +6,13 @@
  * Released under the MIT License. See LICENSE.md for details.
  */
 
-// Package constant holds package-level constants for the template package.
+// Package constant holds package-level constants for the Forseti package.
 package constant
 
 // Package version metadata. The release workflow rewrites these values.
 const (
 	// Version is the package version.
-	Version = "26.0.37"
+	Version = "27.0.0"
 
 	// VersionBuildDateTime is the package version build datetime.
 	VersionBuildDateTime = "December 31 2026 13:50:13 MST"

@@ -8,7 +8,7 @@
 //
 // NOTE: run `cd .github/ci/lint && go mod tidy` once (with network access) to
 // generate go.sum and the full require graph before committing.
-module valkyrja-template-lint
+module valkyrja-ci-forseti-lint
 
 go 1.26.0
 
