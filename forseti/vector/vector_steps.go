@@ -33,7 +33,7 @@ type VectorStepCall func(step data.VectorStep) (any, error)
 type VectorStepProjection func(step data.VectorStep, result any) (any, error)
 
 // RunSteps runs the `steps` of an input in order, and returns the result of each
-// one. The call runs one step, and returns its raw result. The projection turns a
+// one as the types that a JSON file decodes to. The call runs one step, and returns its raw result. The projection turns a
 // raw result into neutral data, and nil stands for none.
 func (r *VectorRunner) RunSteps(steps any, call VectorStepCall, project VectorStepProjection) ([]any, error) {
 	list, err := getSteps(steps, parentObject)
@@ -177,7 +177,7 @@ func isSameObject(first any, second any) (bool, error) {
 
 	firstValue, secondValue := reflect.ValueOf(first), reflect.ValueOf(second)
 
-	switch firstValue.Kind() { //nolint:exhaustive // Go compares every other kind by its value.
+	switch firstValue.Kind() { //nolint:exhaustive // Go compares every other kind itself.
 	case reflect.Map, reflect.Pointer, reflect.Slice:
 		return isSameReference(firstValue, secondValue)
 	case reflect.Array, reflect.Func, reflect.Struct:
