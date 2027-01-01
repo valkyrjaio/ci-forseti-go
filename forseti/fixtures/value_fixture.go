@@ -13,5 +13,5 @@ type NamedTextFixture string
 
 // ObjectFixture is a value that is no neutral data.
 type ObjectFixture struct {
-	Value int
+	Value any
 }
