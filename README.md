@@ -123,8 +123,13 @@ RunVectors(t, "container.manager.child-container.get-service", run)
 ```
 
 `GetConsumedOperations()` reads each `_test.go` file and each `fixtures` package
-under the directory. It leaves out what `go test ./...` leaves out, such as
-another module.
+under the directory. It leaves out each file that `go test ./...` does not run:
+
+- a name that starts with `.` or `_`
+- the directories `testdata` and `vendor`
+- another module
+- a file whose build constraints do not match this machine. It knows no `-tags`
+  flag, so an operation that only a tagged file uses counts as not used.
 
 A `VectorDefectError` reports a manifest, a checkout or a vector file that is not
 valid, and a test file or a directory that cannot be read.

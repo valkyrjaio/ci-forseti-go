@@ -11,6 +11,7 @@ package support_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -42,14 +43,29 @@ func TestGetTestFilesGivesWhatGoTests(t *testing.T) {
 		"vendor/a_test.go",
 	}
 
+	// No machine sets the tag, and no machine runs the files of two systems.
+	fixtures.WriteFileFixture(t, directory, "tag_test.go", "//go:build forseti_absent\n\npackage a_test\n")
+	fixtures.WriteFileFixture(t, directory, "system_test.go", "//go:build windows && linux\n\npackage a_test\n")
+	fixtures.WriteFileFixture(t, directory, "a_"+getOtherSystem()+"_test.go", "package a_test\n")
+	fixtures.WriteFileFixture(t, directory, "fixtures/tag_fixture.go", "//go:build forseti_absent\n\npackage fixtures\n")
+
 	for _, name := range append(others, expected...) {
-		fixtures.WriteFileFixture(t, directory, name, "")
+		fixtures.WriteFileFixture(t, directory, name, "package a\n")
 	}
 
 	assertTestFiles(t, directory, expected)
 	assertTestFiles(t, filepath.Join(directory, "fixtures"), []string{"mail/smtp_fixture.go", "mail_fixture.go"})
 	// The caller names this directory, so its own name and its go.mod do not count.
 	assertTestFiles(t, filepath.Join(directory, "tool"), []string{"a_test.go"})
+}
+
+// getOtherSystem returns an operating system that does not run this test.
+func getOtherSystem() string {
+	if runtime.GOOS == "windows" {
+		return "linux"
+	}
+
+	return "windows"
 }
 
 // assertTestFiles checks the test files of a directory, relative to it.
@@ -119,6 +135,8 @@ func TestGetLiteralArguments(t *testing.T) {
 		"a method":                    {`loader.GetCases("mail.send", directory)`, []string{operation}},
 		"a function of a package":     {`fixtures.RunVectors(t, "mail.send", run)`, []string{operation}},
 		"a function":                  {`RunVectors(t, "mail.send", run)`, []string{operation}},
+		"a type argument":             {`RunVectors[int](t, "mail.send", run)`, []string{operation}},
+		"two type arguments":          {`fixtures.RunVectors[int, string](t, "mail.send", run)`, []string{operation}},
 		"a raw string":                {"RunVectors(t, `mail.send`, run)", []string{operation}},
 		"an escape":                   {`RunVectors(t, "mail\x2esend", run)`, []string{operation}},
 		"a string on its own line":    {"RunVectors(\n\tt,\n\t// The operation\n\t\"mail.send\",\n\trun,\n)", []string{operation}},

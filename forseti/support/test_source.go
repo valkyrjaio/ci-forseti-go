@@ -10,9 +10,9 @@ package support
 
 import (
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,7 +23,9 @@ import (
 const fixturesName = "fixtures"
 
 // GetTestFiles returns the path of each test file under a directory, and of each
-// Go file in a `fixtures` package. It leaves out what `go test ./...` leaves out.
+// Go file in a `fixtures` package. It leaves out each name that starts with `.` or
+// `_`, `testdata`, `vendor`, another module, and a file whose build constraints do
+// not match, because `go test ./...` runs none of them.
 func GetTestFiles(directory string) ([]string, error) {
 	return getTestFiles(directory, filepath.Base(directory) == fixturesName)
 }
@@ -51,7 +53,7 @@ func GetLiteralArguments(path string, positions map[string]int) ([]string, error
 			return true
 		}
 
-		position, isNamed := positions[getFunctionName(call)]
+		position, isNamed := positions[getFunctionName(call.Fun)]
 		if !isNamed || position >= len(call.Args) {
 			return true
 		}
@@ -82,15 +84,14 @@ func getTestFiles(directory string, isFixtures bool) ([]string, error) {
 		path := filepath.Join(directory, entry.Name())
 
 		switch {
-		case isIgnored(path, entry):
-		case entry.IsDir():
+		case entry.IsDir() && !isIgnoredDirectory(path):
 			nested, err := getTestFiles(path, isFixtures || entry.Name() == fixturesName)
 			if err != nil {
 				return nil, err
 			}
 
 			files = append(files, nested...)
-		case strings.HasSuffix(path, "_test.go"), isFixtures && strings.HasSuffix(path, ".go"):
+		case !entry.IsDir() && isTestFile(directory, entry.Name(), isFixtures):
 			files = append(files, path)
 		}
 	}
@@ -98,26 +99,43 @@ func getTestFiles(directory string, isFixtures bool) ([]string, error) {
 	return files, nil
 }
 
-// isIgnored reports whether `go test ./...` leaves out an entry. Another module
-// has a go.mod of its own.
-func isIgnored(path string, entry fs.DirEntry) bool {
-	name := entry.Name()
+// isIgnoredDirectory reports whether `go test ./...` leaves out a directory.
+// Another module has a go.mod of its own.
+func isIgnoredDirectory(path string) bool {
+	name := filepath.Base(path)
 
-	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
-		return true
+	return strings.HasPrefix(name, ".") ||
+		strings.HasPrefix(name, "_") ||
+		name == "testdata" ||
+		name == "vendor" ||
+		IsFile(filepath.Join(path, "go.mod"))
+}
+
+// isTestFile reports whether a file is part of the tests that run.
+func isTestFile(directory string, name string, isFixtures bool) bool {
+	if !strings.HasSuffix(name, "_test.go") && (!isFixtures || !strings.HasSuffix(name, ".go")) {
+		return false
 	}
 
-	return entry.IsDir() && (name == "testdata" || name == "vendor" || IsFile(filepath.Join(path, "go.mod")))
+	// A file that cannot be read stays in the list, so its reader reports it.
+	isMatch, err := build.Default.MatchFile(directory, name)
+
+	return isMatch || err != nil
 }
 
 // getFunctionName returns the name of the function or the method that a call
 // names, and an empty text for any other call.
-func getFunctionName(call *ast.CallExpr) string {
-	switch function := call.Fun.(type) {
+func getFunctionName(function ast.Expr) string {
+	switch typed := function.(type) {
 	case *ast.Ident:
-		return function.Name
+		return typed.Name
 	case *ast.SelectorExpr:
-		return function.Sel.Name
+		return typed.Sel.Name
+	case *ast.IndexExpr:
+		// One explicit type argument, as in `RunVectors[int](…)`.
+		return getFunctionName(typed.X)
+	case *ast.IndexListExpr:
+		return getFunctionName(typed.X)
 	default:
 		return ""
 	}
