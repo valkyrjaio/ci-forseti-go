@@ -136,6 +136,10 @@ func TestReadIntegerKeepsEachValueThatAnIntHolds(t *testing.T) {
 		"-3.0":                   -3,
 		"1e3":                    1000,
 		"9007199254740993":       9007199254740993,
+		"9007199254740993.0":     9007199254740993,
+		"9007199254740993e0":     9007199254740993,
+		"9223372036854775807.0":  math.MaxInt,
+		"-0":                     0,
 		"9223372036854775807":    math.MaxInt,
 		"-9223372036854775808":   math.MinInt,
 		"-9223372036854775808.0": math.MinInt,
@@ -156,7 +160,7 @@ func TestReadIntegerKeepsEachValueThatAnIntHolds(t *testing.T) {
 func TestReadIntegerReportsANumberThatNoIntHolds(t *testing.T) {
 	t.Parallel()
 
-	for _, text := range []string{"9223372036854775808", "-9223372036854775809", "9223372036854775808.0", "-9223372036854777856.0", "1e300", "-1e300", "1e999"} {
+	for _, text := range []string{"9223372036854775808", "-9223372036854775809", "9223372036854775808.0", "-9223372036854777856.0", "9007199254740992.5", "1e-400", "1e300", "-1e300", "1e999", "1e9999999999"} {
 		_, err := vector.ReadInteger(json.Number(text))
 
 		fixtures.AssertErrorFixture(t, err, "The test reads an integer, and the vector holds "+text)

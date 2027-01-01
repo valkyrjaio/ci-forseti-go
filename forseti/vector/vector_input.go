@@ -10,13 +10,15 @@ package vector
 
 import (
 	"encoding/json"
-	"errors"
-	"math"
-	"strconv"
+	"math/big"
 
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/throwable/exception"
 )
+
+// integerPrecision is the number of bits that a number is read with. An int needs
+// 64 of them, and the others show a fraction beside a large number.
+const integerPrecision = 256
 
 // ReadMap reads a map.
 func ReadMap(value any) (map[string]any, error) {
@@ -55,24 +57,18 @@ func ReadInteger(value any) (int, error) {
 		return 0, newTypeError("an integer", value)
 	}
 
-	// A float64 does not hold every large integer, so the text goes first.
-	integer, err := strconv.Atoi(number.String())
-	if err == nil {
-		return integer, nil
-	}
-
-	// A float64 can round a number below the minimum to the minimum.
-	if errors.Is(err, strconv.ErrRange) {
+	// A float64 does not hold every int, and a rounded number is another number.
+	decimal, _, err := big.ParseFloat(number.String(), 10, integerPrecision, big.ToNearestEven)
+	if err != nil {
 		return 0, newTypeError("an integer", value)
 	}
 
-	// A conversion of a number that no int can hold gives another number.
-	decimal, err := number.Float64()
-	if err != nil || decimal != math.Trunc(decimal) || decimal < math.MinInt || decimal >= -math.MinInt {
+	integer, accuracy := decimal.Int64()
+	if accuracy != big.Exact || int64(int(integer)) != integer {
 		return 0, newTypeError("an integer", value)
 	}
 
-	return int(decimal), nil
+	return int(integer), nil
 }
 
 // ReadNumber reads a number. Read a large whole number with ReadInteger, because
