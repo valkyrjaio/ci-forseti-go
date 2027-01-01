@@ -117,7 +117,7 @@ if err != nil {
 result with the case, and returns an `Outcome`:
 
 ```go
-runner := vector.NewVectorRunner(vector.NewCodeTrees("example.com/app"), nil)
+runner := vector.NewVectorRunner(vector.NewCodeTrees(".."), nil)
 
 outcome := runner.Check(vectorCase, func(input any) (any, error) {
 	name, err := vector.ReadString(input)
@@ -139,12 +139,18 @@ nothing, so put the fields that the case names in a map.
 
 An error satisfies a case by the name of its type: `NotFoundError` is
 `NotFoundException` in a vector, and a wrapped error counts too. An error of the
-standard library has no such name. The second argument of `NewVectorRunner`
-gives the name of an error, where yours follow another rule.
+standard library has no such name, and neither has one of a module whose path
+starts with no domain, such as `module app`. The second argument of
+`NewVectorRunner` gives the name of an error, where yours follow another rule.
 
-A panic never satisfies a case. `NewCodeTrees` takes the import path of your
-module, so a panic in a `_test.go` file or in a `fixtures` package is a defect of
-the test, and any other panic in your module is a failure of your code.
+Warning: any returned error satisfies a case that only expects a failure. Return
+`exception.NewVectorDefectError(reason)` for a mistake of the test itself, or call
+`t.Fatal`.
+
+A panic never satisfies a case. `NewCodeTrees` takes the directory of your code,
+relative to the file that calls it. A panic in a `_test.go` file or in a
+`fixtures` package is a defect of the test, and any other panic in that directory
+is a failure of your code.
 
 `VectorParity` checks the repository itself. Each check gives an `Outcome`, and
 it never returns an error for a check that does not pass:

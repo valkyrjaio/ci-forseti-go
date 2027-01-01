@@ -10,27 +10,37 @@ package vector
 
 import (
 	"path"
-	"reflect"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 )
 
+// testSuffix is the end of the name of each test file.
+const testSuffix = "_test.go"
+
 type CodeTrees struct {
-	// source is the import path that each package of the code under test starts with.
+	// source is the directory of the code under test, as a frame writes it.
 	source string
 
-	// harness is the import path that each package of this module starts with.
+	// harness is the directory of the code of this module, as a frame writes it.
 	harness string
 }
 
-// NewCodeTrees creates the trees of a repository from the import path that each
-// of its packages starts with.
+// NewCodeTrees creates the trees of a repository from the directory that holds the
+// code under test. A relative directory starts at the file that calls this.
 func NewCodeTrees(source string) *CodeTrees {
-	return &CodeTrees{
-		source:  source,
-		harness: path.Dir(reflect.TypeFor[CodeTrees]().PkgPath()),
+	// The compiler writes the files of both calls in one form, also with -trimpath,
+	// so a frame needs no conversion.
+	_, harness, _, _ := runtime.Caller(0) //nolint:dogsled // Only the file names the directory.
+	_, caller, _, _ := runtime.Caller(1)  //nolint:dogsled // Only the file names the directory.
+
+	directory := path.Clean(filepath.ToSlash(source))
+	if !filepath.IsAbs(source) {
+		directory = path.Join(path.Dir(caller), directory)
 	}
+
+	return &CodeTrees{source: directory, harness: path.Dir(path.Dir(harness))}
 }
 
 // IsRaisedByTests reports whether the tests raised a panic, from its frames with
@@ -38,11 +48,13 @@ func NewCodeTrees(source string) *CodeTrees {
 // frame counts as one of the tests, because that fails the build.
 func (c *CodeTrees) IsRaisedByTests(frames []runtime.Frame) bool {
 	for _, frame := range frames {
-		directory, isInSource := getDirectory(frame, c.source)
-		isInTests := strings.HasSuffix(frame.File, "_test.go") || isInSource && isInFixtures(directory)
+		// The compiler can give a closure the package of its caller, so only the file
+		// names the tree.
+		name, isInSource := strings.CutPrefix(frame.File, c.source+"/")
+		isInTests := strings.HasSuffix(frame.File, testSuffix) || isInSource && isInFixtures(name)
 
 		switch {
-		case c.isInHarness(frame):
+		case c.isInHarness(frame.File):
 			continue
 		case isInTests:
 			return true
@@ -54,30 +66,15 @@ func (c *CodeTrees) IsRaisedByTests(frames []runtime.Frame) bool {
 	return true
 }
 
-// isInHarness reports whether a frame is in the code of this package, and not in
-// the tests of it.
-func (c *CodeTrees) isInHarness(frame runtime.Frame) bool {
-	directory, isInModule := getDirectory(frame, c.harness)
+// isInHarness reports whether a file holds code of this package, and not a test
+// of it.
+func (c *CodeTrees) isInHarness(file string) bool {
+	name, isInModule := strings.CutPrefix(file, c.harness+"/")
 
-	return isInModule && !isInFixtures(directory) && !strings.HasSuffix(frame.File, "_test.go")
+	return isInModule && !isInFixtures(name) && !strings.HasSuffix(name, testSuffix)
 }
 
-func isInFixtures(directory string) bool {
-	return slices.Contains(strings.Split(directory, "/"), "fixtures")
-}
-
-// getDirectory returns the package of a frame relative to an import path, and
-// reports whether the package is under that path.
-func getDirectory(frame runtime.Frame, root string) (string, bool) {
-	base := strings.LastIndex(frame.Function, "/") + 1
-	name, _, _ := strings.Cut(frame.Function[base:], ".")
-
-	// The runtime escapes a dot in the last element of an import path.
-	importPath := frame.Function[:base] + strings.ReplaceAll(name, "%2e", ".")
-
-	if importPath == root {
-		return "", true
-	}
-
-	return strings.CutPrefix(importPath, root+"/")
+// isInFixtures reports whether a file is in a `fixtures` package, or under one.
+func isInFixtures(name string) bool {
+	return slices.Contains(strings.Split(path.Dir(name), "/"), "fixtures")
 }

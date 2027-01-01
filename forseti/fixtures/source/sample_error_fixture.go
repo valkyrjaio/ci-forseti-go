@@ -40,3 +40,19 @@ type SampleSecondError struct {
 func PanicFixture() {
 	panic("the source failed")
 }
+
+// NewPanicFixture returns a function that panics in the source tree.
+func NewPanicFixture() func() {
+	return func() {
+		panic("the source failed")
+	}
+}
+
+// RaiseAgainFixture calls a function, and raises its panic again after a cleanup.
+func RaiseAgainFixture(run func()) {
+	defer func() {
+		panic(recover())
+	}()
+
+	run()
+}

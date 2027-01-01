@@ -23,17 +23,19 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
 
-// sampleSource is the import path of the small source tree.
-const sampleSource = "github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures/source"
+// sampleSource is the directory of the small source tree.
+const sampleSource = "../fixtures/source"
 
 // listKey is the only key of the map that holds a marked list.
 const listKey = "list"
 
 // doubleError is an error that the test tree declares.
-type doubleError struct{}
+type doubleError struct {
+	message string
+}
 
-func (*doubleError) Error() string {
-	return "the double failed"
+func (e *doubleError) Error() string {
+	return e.message
 }
 
 // sampleObject is a value that is no neutral data.
@@ -70,8 +72,8 @@ func newSampleRunner(t *testing.T, trees any) *vector.VectorRunner {
 
 	sources := map[any]string{
 		nil:    sampleSource,
-		"one":  "github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector_test",
-		"none": "example.com/absent",
+		"one":  ".",
+		"none": "../absent",
 	}
 
 	path, isKnown := sources[trees]
@@ -151,7 +153,7 @@ func newScriptError(t *testing.T, key string, text string, message string) (erro
 	case "throws":
 		return newSampleError(t, text, message), true
 	case "throwsDouble":
-		return &doubleError{}, true
+		return &doubleError{message: "the double failed"}, true
 	case "standardError":
 		return errors.New("the library failed"), true
 	case "defect":

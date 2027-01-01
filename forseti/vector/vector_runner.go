@@ -32,9 +32,10 @@ type VectorRunner struct {
 	getName func(err error) string
 }
 
-// vectorPanic is a panic that a consumer raised.
 type vectorPanic struct {
-	value  any
+	value any
+
+	// frames holds the frames from the first raise outward, the innermost first.
 	frames []runtime.Frame
 }
 
@@ -82,20 +83,24 @@ func (r *VectorRunner) Check(vectorCase vectordata.VectorCase, consumer VectorCo
 }
 
 func (r *VectorRunner) getOutcome(vectorCase vectordata.VectorCase, consumer VectorConsumer) data.Outcome {
-	result, raised, err := callConsumer(consumer, vectorCase.Input)
+	outcome, raised := catchPanic(func() data.Outcome {
+		result, err := consumer(vectorCase.Input)
+		// A method of the error can panic too, such as one of a typed nil.
+		if err != nil {
+			return r.getOutcomeOfError(vectorCase, err)
+		}
 
-	switch {
-	case raised != nil:
-		return r.getOutcomeOfPanic(raised)
-	case err != nil:
-		return r.getOutcomeOfError(vectorCase, err)
-	default:
 		return getOutcomeOfResult(vectorCase, support.GetNeutralValue(result))
+	})
+	if raised != nil {
+		return r.getOutcomeOfPanic(raised)
 	}
+
+	return outcome
 }
 
-// callConsumer calls a consumer, and returns the panic that it raised.
-func callConsumer(consumer VectorConsumer, input any) (result any, raised *vectorPanic, err error) {
+// catchPanic calls a function, and returns the panic that it raised.
+func catchPanic(run func() data.Outcome) (outcome data.Outcome, raised *vectorPanic) {
 	defer func() {
 		value := recover()
 		if value != nil {
@@ -103,13 +108,11 @@ func callConsumer(consumer VectorConsumer, input any) (result any, raised *vecto
 		}
 	}()
 
-	result, err = consumer(input)
-
-	return result, nil, err
+	return run(), nil
 }
 
-// getFrames returns the frames of the running function, the innermost first. The
-// frames of a panic are still there while a deferred function recovers it.
+// getFrames returns the frames of the running panic, from its first raise outward.
+// They are still there while a deferred function recovers it.
 func getFrames() []runtime.Frame {
 	counters := make([]uintptr, maximumFrames)
 	iterator := runtime.CallersFrames(counters[:runtime.Callers(1, counters)])
@@ -118,6 +121,11 @@ func getFrames() []runtime.Frame {
 	for {
 		frame, hasMore := iterator.Next()
 		frames = append(frames, frame)
+
+		// Code that raises a panic again adds its own frames inside the first raise.
+		if frame.Function == "runtime.gopanic" {
+			frames = frames[:0]
+		}
 
 		if !hasMore {
 			return frames
@@ -241,7 +249,9 @@ func getChain(err error) []error {
 	switch typed := err.(type) { //nolint:errorlint // The walk reads each error of the chain itself.
 	case interface{ Unwrap() []error }:
 		for _, cause := range typed.Unwrap() {
-			chain = append(chain, getChain(cause)...)
+			if cause != nil {
+				chain = append(chain, getChain(cause)...)
+			}
 		}
 	case interface{ Unwrap() error }:
 		cause := typed.Unwrap()
