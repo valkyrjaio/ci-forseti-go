@@ -9,6 +9,7 @@
 package vector_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"strings"
@@ -93,6 +94,37 @@ func TestTheReportOfEachOutcome(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestACaseReadsItsCopyOfAFixture(t *testing.T) {
+	t.Parallel()
+
+	newSampleReporter(t, "every-key").RunVectors(t, "sample.greeter.read", func(input any) (any, error) {
+		values, err := vector.ReadMap(input)
+		if err != nil {
+			return nil, err
+		}
+
+		paths, err := vector.ReadList(values["files"])
+		if err != nil {
+			return nil, err
+		}
+
+		path, err := vector.ReadString(paths[0])
+		if err != nil {
+			return nil, err
+		}
+
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+
+		letter := map[string]string{}
+		err = json.Unmarshal(contents, &letter)
+
+		return letter["greeting"], err
+	})
 }
 
 // TestAReportOfAnotherProcess reports cases that do not pass, so it does nothing
