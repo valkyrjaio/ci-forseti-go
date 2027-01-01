@@ -211,6 +211,17 @@ func TestADirectoryOfAnotherRepositoryHasNoRevision(t *testing.T) {
 	assertRevision(t, checkout.NewCheckout(filepath.Join(repository.GetRoot(), "copy"), repository.GetEnvironment()), "")
 }
 
+func TestARepositoryWithNoCommitIsAFailure(t *testing.T) {
+	t.Parallel()
+
+	repository := fixtures.NewGitRepositoryFixture(t, ".")
+	repository.Initialize()
+
+	_, err := checkout.NewCheckout(repository.GetRoot(), repository.GetEnvironment()).GetRevision()
+
+	fixtures.AssertErrorFixture(t, err, "Git cannot read the revision of the Forseti checkout")
+}
+
 func TestChangesThatGitCannotReadAreAFailure(t *testing.T) {
 	t.Parallel()
 
