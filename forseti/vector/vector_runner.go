@@ -184,11 +184,6 @@ func (r *VectorRunner) isRaisedByTests(frames []runtime.Frame) bool {
 }
 
 func (r *VectorRunner) getOutcomeOfError(vectorCase vectordata.VectorCase, err error) data.Outcome {
-	// A nil pointer in an error is not nil, so it would satisfy a case that fails.
-	if value := reflect.ValueOf(err); value.Kind() == reflect.Pointer && value.IsNil() {
-		return newDefect("the returned error holds a nil `" + support.GetErrorName(err) + "`")
-	}
-
 	outcome, isFinal := getFinalOutcome(err)
 
 	switch {
@@ -244,6 +239,11 @@ func (r *VectorRunner) getOutermostName(err error) string {
 // getFinalOutcome returns the outcome of an error that is no result of the
 // operation, and reports whether the error is one.
 func getFinalOutcome(err error) (data.Outcome, bool) {
+	// A nil pointer in an error is not nil, so it would satisfy a case that fails.
+	if value := reflect.ValueOf(err); value.Kind() == reflect.Pointer && value.IsNil() {
+		return newDefect("the returned error holds a nil `" + support.GetErrorName(err) + "`"), true
+	}
+
 	if defect, isDefect := errors.AsType[*exception.VectorDefectError](err); isDefect {
 		return newDefect(defect.Error()), true
 	}
