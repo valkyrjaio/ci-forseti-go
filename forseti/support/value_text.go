@@ -15,11 +15,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
 
-// GetValueText writes a value of a JSON file as the text that a message shows.
+// GetValueText writes a neutral value as the text that a message shows.
 // The text has no spaces, and each map shows its keys in the order of their
-// code points.
+// code points. A value that is not neutral shows as its type.
 func GetValueText(value any) string {
 	switch typed := value.(type) {
 	case nil:
@@ -30,6 +32,8 @@ func GetValueText(value any) string {
 		return typed.String()
 	case string:
 		return getStringText(typed)
+	case data.AnyOrderList:
+		return GetValueText(typed.Elements)
 	case []any:
 		texts := make([]string, 0, len(typed))
 
@@ -39,14 +43,7 @@ func GetValueText(value any) string {
 
 		return "[" + strings.Join(texts, ",") + "]"
 	case map[string]any:
-		texts := make([]string, 0, len(typed))
-
-		// The bytes of UTF-8 sort in the order of the code points.
-		for _, key := range slices.Sorted(maps.Keys(typed)) {
-			texts = append(texts, getStringText(key)+":"+GetValueText(typed[key]))
-		}
-
-		return "{" + strings.Join(texts, ",") + "}"
+		return getMapText(typed)
 	default:
 		return fmt.Sprintf("<%T>", value)
 	}
@@ -59,6 +56,18 @@ var controlEscapes = map[rune]string{
 	'\n': `\n`,
 	'\r': `\r`,
 	'\t': `\t`,
+}
+
+// getMapText writes a map with its keys in the order of their code points.
+func getMapText(values map[string]any) string {
+	texts := make([]string, 0, len(values))
+
+	// The bytes of UTF-8 sort in the order of the code points.
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		texts = append(texts, getStringText(key)+":"+GetValueText(values[key]))
+	}
+
+	return "{" + strings.Join(texts, ",") + "}"
 }
 
 // getStringText writes a string with only `"`, `\` and each control character
