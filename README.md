@@ -24,6 +24,71 @@ Installation
 go get github.com/valkyrjaio/ci-forseti-go/v27
 ```
 
+Import the package only from a `_test.go` file or a `fixtures` package, so that no
+application compiles it.
+
+Usage
+-----
+
+A repository that runs the vectors has a `parity.json` at its root. The file
+pins a revision of Forseti, and it declares the components that must pass:
+
+```json
+{
+  "vectors": "0123456789abcdef0123456789abcdef01234567",
+  "components": ["container"]
+}
+```
+
+`VALKYRJA_VECTORS_PATH` names a checkout of Forseti at that revision. The
+package reads the checkout, and it never downloads one.
+
+`VectorLoader` gives the cases of one operation. A map whose only key is
+`fixture` becomes the path of a copy, so a test can change the file. `GetCases`
+writes each copy under the directory that you give, and `t.TempDir()` removes it:
+
+```go
+import (
+	"testing"
+
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/checkout"
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/manifest"
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector"
+)
+
+func TestGetService(t *testing.T) {
+	// A nil environment is the one of the process.
+	forseti, err := checkout.NewCheckoutFromEnvironment(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loader := vector.NewVectorLoader(forseti, manifest.NewManifest("../parity.json"))
+
+	cases, err := loader.GetCases("container.manager.child-container.get-service", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, vectorCase := range cases {
+		t.Run(vectorCase.ID, func(t *testing.T) {
+			// A case holds one of Expect, Throws and Fails.
+			t.Log(vectorCase.Input, vectorCase.Expect)
+		})
+	}
+}
+```
+
+Warning: the test cache of Go does not see a change inside the checkout. Run the
+tests again with `-count=1` after you change a vector or a fixture:
+
+```bash
+go test -count=1 ./...
+```
+
+A `VectorDefectError` reports a manifest, a checkout or a vector file that is not
+valid. [`TEST_VECTOR_HARNESS.md`][harness url] holds the full rules.
+
 Versioning and Release Process
 ------------------------------
 
@@ -55,6 +120,7 @@ This package is open-source software licensed under the
 [MIT license][MIT license url]. See [`LICENSE.md`](./LICENSE.md).
 
 [forseti url]: https://github.com/valkyrjaio/forseti
+[harness url]: https://github.com/valkyrjaio/architecture/blob/master/convention/TEST_VECTOR_HARNESS.md
 [vocabulary url]: https://github.com/valkyrjaio/.github/blob/26.x/VOCABULARY.md
 [contributing url]: https://github.com/valkyrjaio/.github/blob/26.x/CONTRIBUTING.md
 [security vulnerabilities url]: https://github.com/valkyrjaio/.github/blob/26.x/SECURITY.md
