@@ -99,6 +99,7 @@ func TestIsEqualValueTellsOtherValuesApart(t *testing.T) {
 		"an integer and a decimal":         {`1`, 1.5},
 		"two decimals":                     {`0.08`, 0.09},
 		"two large integers":               {`9007199254740993`, 9007199254740992},
+		"a fraction of a large number":     {`9223372036854775808`, json.Number("9223372036854775807.5")},
 		"a number too large to read":       {`1e99999999999`, 1},
 		"a number and one too large":       {`1`, json.Number("1e99999999999")},
 		"the order of a list":              {`[1, 2]`, []int{2, 1}},

@@ -48,6 +48,7 @@ func TestGetNeutralValue(t *testing.T) {
 		"the largest uint64":          {uint64(math.MaxUint64), json.Number("18446744073709551615")},
 		"a float64":                   {0.1, json.Number("0.1")},
 		"a whole float64":             {1.0, json.Number("1")},
+		"a large whole float64":       {1234567.0, json.Number("1234567")},
 		"a float32":                   {float32(0.1), json.Number("0.1")},
 		"a slice":                     {[]string{"a"}, []any{"a"}},
 		"an array":                    {[1]int{1}, []any{json.Number("1")}},
@@ -66,6 +67,10 @@ func TestGetNeutralValue(t *testing.T) {
 		"a struct":                    {objectFixture{Value: 1}, objectFixture{Value: 1}},
 		"a struct in a slice":         {[]objectFixture{{Value: 1}}, []any{objectFixture{Value: 1}}},
 		"a pointer to a struct":       {object, object},
+		"a map with unsigned keys":    {map[uint8]string{7: "a"}, map[string]any{"7": "a"}},
+		"a map with decimal keys":     {map[float64]int{1.5: 1}, map[float64]int{1.5: 1}},
+		"a map with a null key":       {map[any]int{nil: 1}, map[any]int{nil: 1}},
+		"a map with two equal keys":   {map[any]int{"1": 1, 1: 2}, map[any]int{"1": 1, 1: 2}},
 		"a map with other keys":       {objectKeys, objectKeys},
 		"infinity":                    {math.Inf(1), math.Inf(1)},
 		"a marked list": {

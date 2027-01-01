@@ -10,7 +10,6 @@ package support
 
 import (
 	"encoding/json"
-	"math"
 	"reflect"
 	"strconv"
 
@@ -41,8 +40,10 @@ func GetNeutralValue(value any) any {
 		return getNeutralMap(reflected)
 	case reflect.Pointer:
 		return getNeutralPointer(reflected)
-	case reflect.Float32, reflect.Float64:
-		return getNeutralFloat(reflected)
+	case reflect.Float32:
+		return getNeutralFloat(float32(reflected.Float()))
+	case reflect.Float64:
+		return getNeutralFloat(reflected.Float())
 	default:
 		return getNeutralText(reflected)
 	}
@@ -58,23 +59,42 @@ func getNeutralList(list reflect.Value) []any {
 	return elements
 }
 
-// getNeutralMap returns a map with the text of each key, and the map itself where
-// a key is no text and no integer.
+// getNeutralMap returns a map with the text of each key. It returns the map itself
+// where a key is no text and no integer, or where two keys have one text.
 func getNeutralMap(reflected reflect.Value) any {
 	neutral := make(map[string]any, reflected.Len())
 
 	for entries := reflected.MapRange(); entries.Next(); {
-		switch key := GetNeutralValue(entries.Key().Interface()).(type) {
-		case string:
-			neutral[key] = GetNeutralValue(entries.Value().Interface())
-		case json.Number:
-			neutral[key.String()] = GetNeutralValue(entries.Value().Interface())
-		default:
+		key, isText := getKeyText(entries.Key())
+		_, isDuplicate := neutral[key]
+
+		if !isText || isDuplicate {
 			return reflected.Interface()
 		}
+
+		neutral[key] = GetNeutralValue(entries.Value().Interface())
 	}
 
 	return neutral
+}
+
+// getKeyText returns the text of a key, and reports whether it is a text or an
+// integer.
+func getKeyText(key reflect.Value) (string, bool) {
+	if key.Kind() == reflect.Interface {
+		key = key.Elem()
+	}
+
+	switch {
+	case key.Kind() == reflect.String:
+		return key.String(), true
+	case key.CanInt():
+		return strconv.FormatInt(key.Int(), 10), true
+	case key.CanUint():
+		return strconv.FormatUint(key.Uint(), 10), true
+	default:
+		return "", false
+	}
 }
 
 // getNeutralPointer returns the value that a pointer names. A pointer to a struct
@@ -92,13 +112,13 @@ func getNeutralPointer(reflected reflect.Value) any {
 
 // getNeutralFloat returns the shortest number that gives the same float, and the
 // float itself where JSON has no such number.
-func getNeutralFloat(reflected reflect.Value) any {
-	number := reflected.Float()
-	if math.IsNaN(number) || math.IsInf(number, 0) {
-		return reflected.Interface()
+func getNeutralFloat(number any) any {
+	text, err := json.Marshal(number)
+	if err != nil {
+		return number
 	}
 
-	return json.Number(strconv.FormatFloat(number, 'g', -1, reflected.Type().Bits()))
+	return json.Number(text)
 }
 
 // getNeutralText returns the value of a string or an integer, and any other value
