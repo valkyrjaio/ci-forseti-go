@@ -29,20 +29,6 @@ const sampleSource = "../fixtures/source"
 // listKey is the only key of the map that holds a marked list.
 const listKey = "list"
 
-// doubleError is an error that the test tree declares.
-type doubleError struct {
-	message string
-}
-
-func (e *doubleError) Error() string {
-	return e.message
-}
-
-// sampleObject is a value that is no neutral data.
-type sampleObject struct {
-	value any
-}
-
 func TestRunCaseVectors(t *testing.T) {
 	t.Parallel()
 
@@ -153,7 +139,7 @@ func newScriptError(t *testing.T, key string, text string, message string) (erro
 	case "throws":
 		return newSampleError(t, text, message), true
 	case "throwsDouble":
-		return &doubleError{message: "the double failed"}, true
+		return &fixtures.DoubleErrorFixture{Message: "the double failed"}, true
 	case "standardError":
 		return errors.New("the library failed"), true
 	case "defect":
@@ -192,7 +178,7 @@ func newScriptResult(t *testing.T, key string, value any, input any) any {
 	case "returnsAnyOrderIn":
 		return map[string]any{listKey: vector.AnyOrder(value)}
 	case "returnsObject":
-		return sampleObject{value: value}
+		return fixtures.ObjectFixture{Value: value}
 	case "nativeErrorIn":
 		raiseNativeError(value)
 

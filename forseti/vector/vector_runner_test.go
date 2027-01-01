@@ -23,17 +23,6 @@ import (
 	vectordata "github.com/valkyrjaio/ci-forseti-go/v27/forseti/vector/data"
 )
 
-// nilPartError wraps an error that is nil.
-type nilPartError struct{}
-
-func (nilPartError) Error() string {
-	return "a nil part"
-}
-
-func (nilPartError) Unwrap() []error {
-	return []error{nil}
-}
-
 // checkError gives the outcome of a consumer that returns an error.
 func checkError(err error, throws *string) data.Outcome {
 	vectorCase := vectordata.VectorCase{Throws: throws, Declared: true}
@@ -46,9 +35,9 @@ func checkError(err error, throws *string) data.Outcome {
 func TestTheNamesThatAnErrorAgreesWith(t *testing.T) {
 	t.Parallel()
 
-	const shared = "doubleException"
+	const shared = "SampleFirstException"
 
-	double := &doubleError{message: "the double failed"}
+	sample := newSampleError(t, shared, "the source failed")
 	failure := errors.New("the library failed")
 
 	tests := map[string]struct {
@@ -56,11 +45,11 @@ func TestTheNamesThatAnErrorAgreesWith(t *testing.T) {
 		throws   string
 		expected string
 	}{
-		"the shared name":          {double, shared, ""},
-		"the name of the type":     {double, "doubleError", "Expected `doubleError`, and the operation threw `doubleException`: the double failed"},
-		"a wrapped error":          {fmt.Errorf("outer: %w", double), shared, ""},
-		"one of two joined errors": {errors.Join(failure, double), shared, ""},
-		"an outermost shared name": {fmt.Errorf("outer: %w", double), "other", "Expected `other`, and the operation threw `doubleException`: outer: the double failed"},
+		"the shared name":          {sample, shared, ""},
+		"the name of the type":     {sample, "SampleFirstError", "Expected `SampleFirstError`, and the operation threw `SampleFirstException`: the source failed"},
+		"a wrapped error":          {fmt.Errorf("outer: %w", sample), shared, ""},
+		"one of two joined errors": {errors.Join(failure, sample), shared, ""},
+		"an outermost shared name": {fmt.Errorf("outer: %w", sample), "other", "Expected `other`, and the operation threw `SampleFirstException`: outer: the source failed"},
 		"no shared name":           {failure, "errorString", "Expected `errorString`, and the operation threw `errorString`: the library failed"},
 	}
 
@@ -181,9 +170,9 @@ func TestAnErrorWithANilPartIsNoPanicOfTheRunner(t *testing.T) {
 	}
 
 	name := "other"
-	expected = "Expected `other`, and the operation threw `nilPartException`: a nil part"
+	expected = "Expected `other`, and the operation threw `NilPartErrorFixture`: a nil part"
 
-	if actual := checkError(nilPartError{}, &name); actual.Message != expected {
+	if actual := checkError(fixtures.NilPartErrorFixture{}, &name); actual.Message != expected {
 		t.Errorf("expected %q, and got %q", expected, actual.Message)
 	}
 }
@@ -196,15 +185,15 @@ func TestTheNamesSettingReplacesTheDefault(t *testing.T) {
 	})
 
 	tests := map[string]string{
-		"AppdoubleError":  "",
-		"doubleException": "Expected `doubleException`, and the operation threw `AppdoubleError`: a",
+		"AppSampleFirstError":  "",
+		"SampleFirstException": "Expected `SampleFirstException`, and the operation threw `AppSampleFirstError`: a",
 	}
 
 	for throws, expected := range tests {
 		vectorCase := vectordata.VectorCase{Throws: &throws, Declared: true}
 
 		actual := runner.Check(vectorCase, func(any) (any, error) {
-			return nil, &doubleError{message: "a"}
+			return nil, newSampleError(t, "SampleFirstException", "a")
 		})
 		if actual.Message != expected {
 			t.Errorf("expected %q, and got %q", expected, actual.Message)

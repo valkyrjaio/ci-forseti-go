@@ -13,22 +13,11 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/fixtures/source"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/throwable/exception"
 )
-
-type valueError struct{}
-
-func (valueError) Error() string {
-	return "a value"
-}
-
-type failure struct{}
-
-func (failure) Error() string {
-	return "a failure"
-}
 
 func TestTheNamesOfAnError(t *testing.T) {
 	t.Parallel()
@@ -39,9 +28,9 @@ func TestTheNamesOfAnError(t *testing.T) {
 		shared string
 	}{
 		"a pointer":                     {exception.NewVectorDefectError("a"), "VectorDefectError", "VectorDefectException"},
-		"a value":                       {valueError{}, "valueError", "valueException"},
+		"a value":                       {source.SampleNilError{}, "SampleNilError", "SampleNilException"},
 		"an error of the source tree":   {&source.SampleFirstError{}, "SampleFirstError", "SampleFirstException"},
-		"a name with no suffix":         {failure{}, "failure", "failure"},
+		"a name with no suffix":         {&fixtures.DoubleErrorFixture{}, "DoubleErrorFixture", "DoubleErrorFixture"},
 		"an error of the library":       {errors.New("a"), "errorString", ""},
 		"an error of a library package": {&fs.PathError{}, "PathError", ""},
 	}
