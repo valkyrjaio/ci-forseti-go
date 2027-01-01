@@ -10,15 +10,23 @@
 package checkout
 
 import (
+	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/throwable/exception"
 )
 
 // PathVariable names the environment variable that holds the path of a checkout.
 const PathVariable = "VALKYRJA_VECTORS_PATH"
+
+// statusLength is the length of the status that git writes before each path.
+const statusLength = 3
 
 type Checkout struct {
 	path        string
@@ -35,7 +43,7 @@ func NewCheckout(path string, environment []string) *Checkout {
 // environment holds. Each entry has the form `key=value`. A nil environment is
 // the one of the process.
 func NewCheckoutFromEnvironment(environment []string) (*Checkout, error) {
-	path := getVariable(environment, PathVariable)
+	path := support.GetVariable(environment, PathVariable)
 
 	if path == "" || !isDirectory(filepath.Join(path, "component")) {
 		return nil, exception.NewVectorDefectError(
@@ -51,31 +59,85 @@ func (c *Checkout) GetPath() string {
 	return c.path
 }
 
-// GetEnvironment returns the environment that git gets, and nil for the one of
-// the process.
-func (c *Checkout) GetEnvironment() []string {
-	return c.environment
-}
+// GetRevision returns the revision of the checkout. It returns an empty text
+// where the path is not a git checkout of its own.
+func (c *Checkout) GetRevision() (string, error) {
+	topLevel, err := c.runGit("rev-parse", "--show-toplevel")
 
-// getVariable returns the value of a variable, and an empty text where the
-// environment does not hold it.
-func getVariable(environment []string, name string) string {
-	// The test cache of Go records os.Getenv and not os.Environ, so only
-	// os.Getenv makes a changed variable run the tests again.
-	if environment == nil {
-		return os.Getenv(name)
+	if _, isExit := errors.AsType[*exec.ExitError](err); isExit {
+		return "", nil
 	}
 
-	value := ""
+	// Git also answers inside a directory of another repository, and it then
+	// names that repository.
+	if err == nil && !isSamePath(strings.TrimSuffix(topLevel, "\n"), c.path) {
+		return "", nil
+	}
 
-	// A process reads the last entry of a name that the environment holds twice.
-	for _, entry := range environment {
-		if text, found := strings.CutPrefix(entry, name+"="); found {
-			value = text
+	// A git that does not start fails again here.
+	revision, err := c.runGit("rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return "", exception.NewVectorFailureError("Git cannot read the revision of the Forseti checkout")
+	}
+
+	return strings.TrimSuffix(revision, "\n"), nil
+}
+
+// GetChanges returns the path of each local change in the checkout, in order.
+func (c *Checkout) GetChanges() ([]string, error) {
+	status, err := c.runGit(
+		"--no-optional-locks",
+		"status",
+		"--porcelain",
+		"-z",
+		"--no-renames",
+		"--untracked-files=all",
+	)
+	if err != nil {
+		return nil, exception.NewVectorFailureError("Git cannot read the changes of the Forseti checkout")
+	}
+
+	changes := []string{}
+
+	// Each entry ends with a NUL, and it holds two letters and a space before the path.
+	for entry := range strings.SplitSeq(strings.TrimSuffix(status, "\x00"), "\x00") {
+		if len(entry) > statusLength {
+			changes = append(changes, entry[statusLength:])
 		}
 	}
 
-	return value
+	slices.Sort(changes)
+
+	return changes, nil
+}
+
+// runGit runs git in the checkout, and returns its output.
+func (c *Checkout) runGit(arguments ...string) (string, error) {
+	environment := c.environment
+	if environment == nil {
+		environment = os.Environ()
+	}
+
+	//nolint:gosec // The methods of this type fix the arguments.
+	command := exec.CommandContext(context.Background(), "git", append([]string{"-C", c.path}, arguments...)...)
+
+	// A git hook exports GIT_DIR, and git then reads the repository of the hook.
+	command.Env = slices.DeleteFunc(slices.Clone(environment), func(entry string) bool {
+		return strings.HasPrefix(entry, "GIT_")
+	})
+
+	output, err := command.Output()
+
+	return string(output), err
+}
+
+// isSamePath reports whether two paths name one directory after each symbolic
+// link.
+func isSamePath(first string, second string) bool {
+	firstInfo, firstErr := os.Stat(first)
+	secondInfo, secondErr := os.Stat(second)
+
+	return firstErr == nil && secondErr == nil && os.SameFile(firstInfo, secondInfo)
 }
 
 // isDirectory reports whether a path names a directory.

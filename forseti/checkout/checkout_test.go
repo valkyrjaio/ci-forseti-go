@@ -9,6 +9,8 @@
 package checkout_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -65,44 +67,6 @@ func TestTheDefaultIsTheEnvironmentOfTheProcess(t *testing.T) {
 	}
 }
 
-func TestTheCheckoutKeepsItsEnvironment(t *testing.T) {
-	t.Parallel()
-
-	environment := []string{checkout.PathVariable + "=" + fixtures.GetHarnessPath(t, "checkouts/valid")}
-
-	created, err := checkout.NewCheckoutFromEnvironment(environment)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !slices.Equal(environment, created.GetEnvironment()) {
-		t.Errorf("expected the environment %v, and got %v", environment, created.GetEnvironment())
-	}
-
-	if actual := checkout.NewCheckout("/forseti", nil).GetEnvironment(); actual != nil {
-		t.Errorf("expected no environment, and got %v", actual)
-	}
-}
-
-func TestTheLastEntryOfAVariableApplies(t *testing.T) {
-	t.Parallel()
-
-	path := fixtures.GetHarnessPath(t, "checkouts/valid")
-
-	created, err := checkout.NewCheckoutFromEnvironment([]string{
-		checkout.PathVariable + "=/absent",
-		checkout.PathVariable + "=" + path,
-		checkout.PathVariable + "_OTHER=/other",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if created.GetPath() != path {
-		t.Errorf("expected the path %q, and got %q", path, created.GetPath())
-	}
-}
-
 func TestAComponentFileIsNoCheckout(t *testing.T) {
 	t.Parallel()
 
@@ -116,4 +80,118 @@ func TestAComponentFileIsNoCheckout(t *testing.T) {
 		err,
 		"Set VALKYRJA_VECTORS_PATH to the absolute path of a checkout of Forseti at the pinned revision",
 	)
+}
+
+func TestTheEnvironmentReachesGit(t *testing.T) {
+	t.Parallel()
+
+	repository := fixtures.NewGitRepositoryFixture(t, ".")
+	repository.Initialize()
+
+	revision := repository.Commit()
+
+	created, err := checkout.NewCheckoutFromEnvironment(
+		append(repository.GetEnvironment(), checkout.PathVariable+"="+repository.GetRoot()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertRevision(t, created, revision)
+
+	// Git reads its configuration from the home directory, and a broken one stops it.
+	fixtures.WriteFileFixture(t, repository.GetDirectory(), ".gitconfig", "[")
+
+	assertRevision(t, created, "")
+}
+
+// assertRevision checks the revision of a checkout.
+func assertRevision(t *testing.T, created *checkout.Checkout, expected string) {
+	t.Helper()
+
+	actual, err := created.GetRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if actual != expected {
+		t.Errorf("expected the revision %q, and got %q", expected, actual)
+	}
+}
+
+func TestChangesAreInOrderAndHoldTheWholePath(t *testing.T) {
+	t.Parallel()
+
+	repository := fixtures.NewGitRepositoryFixture(t, ".")
+	repository.Initialize()
+	repository.Commit()
+
+	created := checkout.NewCheckout(repository.GetRoot(), repository.GetEnvironment())
+	assertChanges(t, created, []string{})
+
+	component := filepath.Join(repository.GetRoot(), "component")
+
+	err := os.Remove(filepath.Join(component, "sample/vectors/greeter.greet.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.Rename(filepath.Join(component, "sample/vectors/greeter.read.json"), filepath.Join(component, "é b.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repository.Stage()
+	fixtures.WriteFileFixture(t, repository.GetRoot(), "a\nb.md", "")
+	fixtures.WriteFileFixture(t, repository.GetRoot(), "B.md", "")
+
+	assertChanges(t, created, []string{
+		"B.md",
+		"a\nb.md",
+		"component/sample/vectors/greeter.greet.json",
+		"component/sample/vectors/greeter.read.json",
+		"component/é b.json",
+	})
+}
+
+// assertChanges checks the local changes of a checkout.
+func assertChanges(t *testing.T, created *checkout.Checkout, expected []string) {
+	t.Helper()
+
+	actual, err := created.GetChanges()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(expected, actual) {
+		t.Errorf("expected the changes %q, and got %q", expected, actual)
+	}
+}
+
+func TestADirectoryOfAnotherRepositoryHasNoRevision(t *testing.T) {
+	t.Parallel()
+
+	repository := fixtures.NewGitRepositoryFixture(t, "copy")
+	repository.Initialize()
+	repository.Commit()
+
+	assertRevision(t, checkout.NewCheckout(filepath.Join(repository.GetRoot(), "copy"), repository.GetEnvironment()), "")
+}
+
+func TestChangesThatGitCannotReadAreAFailure(t *testing.T) {
+	t.Parallel()
+
+	_, err := checkout.NewCheckout(filepath.Join(t.TempDir(), "absent"), nil).GetChanges()
+
+	fixtures.AssertErrorFixture(t, err, "Git cannot read the changes of the Forseti checkout")
+}
+
+func TestAGitThatDoesNotStartIsAFailure(t *testing.T) {
+	path := fixtures.GetHarnessPath(t, "checkouts/valid")
+
+	t.Setenv("PATH", "/nonexistent")
+
+	_, err := checkout.NewCheckout(path, nil).GetRevision()
+
+	fixtures.AssertErrorFixture(t, err, "Git cannot read the revision of the Forseti checkout")
 }
