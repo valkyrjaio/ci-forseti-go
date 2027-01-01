@@ -80,6 +80,22 @@ func (m *Manifest) GetDeclaredAdapters(component string) ([]string, error) {
 	return slices.Clone(data.adapters[component]), nil
 }
 
+// GetAdapters returns the adapters that the manifest declares, by component.
+func (m *Manifest) GetAdapters() (map[string][]string, error) {
+	data, err := m.getData()
+	if err != nil {
+		return nil, err
+	}
+
+	adapters := make(map[string][]string, len(data.adapters))
+
+	for component, names := range data.adapters {
+		adapters[component] = slices.Clone(names)
+	}
+
+	return adapters, nil
+}
+
 // GetUnbuiltProviders returns the providers that the manifest lists as not
 // built.
 func (m *Manifest) GetUnbuiltProviders() ([]string, error) {

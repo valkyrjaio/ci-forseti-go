@@ -158,3 +158,36 @@ func TestEachGetterGivesAListOfItsOwn(t *testing.T) {
 		t.Errorf("expected %v, and got %v", expected, second)
 	}
 }
+
+func TestGetAdaptersGivesEachComponent(t *testing.T) {
+	t.Parallel()
+
+	path := fixtures.WriteFileFixture(
+		t,
+		t.TempDir(),
+		"parity.json",
+		`{`+pin+`, "components": [], "adapters": {"cache": ["file"], "view": []}}`,
+	)
+	read := manifest.NewManifest(path)
+	expected := map[string][]string{"cache": {"file"}, "view": {}}
+
+	// A caller that changes its map changes no later result.
+	for range 2 {
+		actual, err := read.GetAdapters()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !reflect.DeepEqual(expected, actual) {
+			t.Errorf("expected %v, and got %v", expected, actual)
+		}
+
+		actual["cache"][0] = ""
+
+		delete(actual, "view")
+	}
+
+	_, err := manifest.NewManifest("/absent").GetAdapters()
+
+	fixtures.AssertErrorFixture(t, err, "Cannot read `/absent`: no such file or directory")
+}

@@ -45,7 +45,7 @@ func NewCheckout(path string, environment []string) *Checkout {
 func NewCheckoutFromEnvironment(environment []string) (*Checkout, error) {
 	path := support.GetVariable(environment, PathVariable)
 
-	if path == "" || !isDirectory(filepath.Join(path, "component")) {
+	if path == "" || !support.IsDirectory(filepath.Join(path, "component")) {
 		return nil, exception.NewVectorDefectError(
 			"Set " + PathVariable + " to the absolute path of a checkout of Forseti at the pinned revision",
 		)
@@ -145,11 +145,4 @@ func isSamePath(first string, second string) bool {
 	secondInfo, secondErr := os.Stat(second)
 
 	return firstErr == nil && secondErr == nil && os.SameFile(firstInfo, secondInfo)
-}
-
-// isDirectory reports whether a path names a directory.
-func isDirectory(path string) bool {
-	info, err := os.Stat(path)
-
-	return err == nil && info.IsDir()
 }
