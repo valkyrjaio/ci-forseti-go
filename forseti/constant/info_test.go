@@ -1,5 +1,5 @@
 /*
- * This file is part of the Project Template package.
+ * This file is part of the Valkyrja Forseti package.
  *
  * Copyright (c) 2016-present Melech Mizrachi
  *
@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/valkyrjaio/project-template-go/v26/template/constant"
+	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/constant"
 )
 
 // versionPattern is the MAJOR.MINOR.PATCH format that the release workflow writes.
