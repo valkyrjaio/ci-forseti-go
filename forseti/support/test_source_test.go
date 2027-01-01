@@ -194,3 +194,17 @@ func TestGetLiteralArgumentsReportsAFileItCannotRead(t *testing.T) {
 		t.Errorf("expected the error %q, and got %v", expected, err)
 	}
 }
+
+func TestAFileThatCannotBeReadStaysInTheList(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	// No user can read a link to a file that does not exist.
+	err := os.Symlink(filepath.Join(directory, "absent"), filepath.Join(directory, "a_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertTestFiles(t, directory, []string{"a_test.go"})
+}
