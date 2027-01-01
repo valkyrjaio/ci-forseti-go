@@ -16,10 +16,6 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/throwable/exception"
 )
 
-// integerPrecision is the number of bits that a number is read with. An int needs
-// 64 of them, and the others show a fraction beside a large number.
-const integerPrecision = 256
-
 // ReadMap reads a map.
 func ReadMap(value any) (map[string]any, error) {
 	data, isMap := support.GetMap(value)
@@ -57,12 +53,12 @@ func ReadInteger(value any) (int, error) {
 		return 0, newTypeError("an integer", value)
 	}
 
-	// A float64 does not hold every int, and a rounded number is another number.
-	decimal, _, err := big.ParseFloat(number.String(), 10, integerPrecision, big.ToNearestEven)
-	if err != nil {
+	decimal, isRead := support.GetNumber(number)
+	if !isRead {
 		return 0, newTypeError("an integer", value)
 	}
 
+	// A conversion of a number that no int can hold gives another number.
 	integer, accuracy := decimal.Int64()
 	if accuracy != big.Exact || int64(int(integer)) != integer {
 		return 0, newTypeError("an integer", value)

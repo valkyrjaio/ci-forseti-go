@@ -15,6 +15,7 @@ import (
 	"github.com/valkyrjaio/ci-forseti-go/v27/forseti/support"
 )
 
+//nolint:goconst // A table shows each value in its place.
 func TestGetValueText(t *testing.T) {
 	t.Parallel()
 
@@ -31,6 +32,7 @@ func TestGetValueText(t *testing.T) {
 		"the order of keys":  {map[string]any{"é": false, "a\"": []any{}, "Z": "z"}, `{"Z":"z","a\"":[],"é":false}`},
 		"the escapes":        {"\"\\/<&>\b\f\n\r\t\x00\x1f", `"\"\\/<&>\b\f\n\r\t\u0000\u001f"`},
 		"no other escape":    {"é\u2028\u2029\x7f", "\"é\u2028\u2029\x7f\""},
+		"a marked list":      {markList("b", "a"), `["b","a"]`},
 		"not a neutral type": {struct{}{}, `<struct {}>`},
 	}
 
