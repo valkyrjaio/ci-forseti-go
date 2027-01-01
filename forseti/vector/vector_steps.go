@@ -33,8 +33,9 @@ type VectorStepCall func(step data.VectorStep) (any, error)
 type VectorStepProjection func(step data.VectorStep, result any) (any, error)
 
 // RunSteps runs the `steps` of an input in order, and returns the result of each
-// one as the types that a JSON file decodes to. The call runs one step, and returns its raw result. The projection turns a
-// raw result into neutral data, and nil stands for none.
+// one as the types that a JSON file decodes to. The call runs one step, and returns
+// its raw result. The projection turns a raw result into neutral data, and nil
+// stands for none.
 func (r *VectorRunner) RunSteps(steps any, call VectorStepCall, project VectorStepProjection) ([]any, error) {
 	list, err := getSteps(steps, parentObject)
 	if err != nil {
