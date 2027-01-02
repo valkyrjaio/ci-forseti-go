@@ -122,7 +122,7 @@ coverage: ## Run tests with coverage and fail below COVERAGE_FLOOR
 #
 # Statement coverage only: Go has no native branch coverage, so an untested branch
 # inside a covered statement stays invisible here and is a review concern (see
-# architecture/go/AGENTS.md).
+# architecture/language/go/AGENTS.md).
 #
 # A package of nothing but constants has no statements at all, and `go tool cover`
 # prints "total: (statements) 0.0%" for that — identical to genuinely covering
